@@ -16,13 +16,39 @@
 </body>
 
 @if (session('success'))
-    <script type="module">
-        feedback('Berhasil', "{{ session('success') }}", 'success');
+    <script>
+        (function() {
+            const run = () => {
+                if (typeof window.feedback === 'function') {
+                    window.feedback('Berhasil', "{{ session('success') }}", 'success');
+                } else if (typeof feedback === 'function') {
+                    feedback('Berhasil', "{{ session('success') }}", 'success');
+                }
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', run);
+            } else {
+                run();
+            }
+        })();
     </script>
 @endif
 @if (session('error'))
-    <script type="module">
-        feedback('Gagal', "{{ session('error') }}", 'error');
+    <script>
+        (function() {
+            const run = () => {
+                if (typeof window.feedback === 'function') {
+                    window.feedback('Gagal', "{{ session('error') }}", 'error');
+                } else if (typeof feedback === 'function') {
+                    feedback('Gagal', "{{ session('error') }}", 'error');
+                }
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', run);
+            } else {
+                run();
+            }
+        })();
     </script>
 @endif
 @stack('scripts')
