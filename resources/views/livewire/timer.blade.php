@@ -1,16 +1,48 @@
 <div>
+    @php
+        $timeInTs = $this->timeInTimestamp;
+        $timeOutTs = $this->timeOutTimestamp;
+        $timeInLemburTs = $this->timeInLemburTimestamp;
+        $timeOutLemburTs = $this->timeOutLemburTimestamp;
+
+        $initialMainDisplay = '00:00:00';
+        if ($isRunning && $timeInTs) {
+            $elapsed = max(0, now()->timestamp - $timeInTs);
+            $days = floor($elapsed / 86400);
+            $timeStr = gmdate('H:i:s', $elapsed % 86400);
+            $initialMainDisplay = $days > 0 ? "{$days}d {$timeStr}" : $timeStr;
+        } elseif (!$isRunning && $timeOutTs && $timeInTs) {
+            $elapsed = max(0, $timeOutTs - $timeInTs);
+            if ($timeInLemburTs && $timeOutLemburTs) {
+                $elapsed += max(0, $timeOutLemburTs - $timeInLemburTs);
+            }
+            $days = floor($elapsed / 86400);
+            $timeStr = gmdate('H:i:s', $elapsed % 86400);
+            $initialMainDisplay = $days > 0 ? "{$days}d {$timeStr}" : $timeStr;
+        }
+
+        $initialLemburDisplay = '00:00:00';
+        if ($isLemburRunning && $timeInLemburTs) {
+            $elapsedL = max(0, now()->timestamp - $timeInLemburTs);
+            $daysL = floor($elapsedL / 86400);
+            $timeStrL = gmdate('H:i:s', $elapsedL % 86400);
+            $initialLemburDisplay = $daysL > 0 ? "{$daysL}d {$timeStrL}" : $timeStrL;
+        }
+    @endphp
+
     <div class="p-4 text-left">
         {{-- Tanggal --}}
         <p class="text-gray-500">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
 
-        <div id="mainTimerContainer" style="display: {{ $isLemburRunning ? 'none' : 'block' }};">
+        <div id="mainTimerContainer" wire:ignore.self style="display: {{ $isLemburRunning ? 'none' : 'block' }};">
             {{-- Timer Utama --}}
             <h1 id="timerDisplay"
+                wire:ignore.self
                 class="font-bold text-center 
                     text-4xl sm:text-6xl lg:text-8xl   {{-- Ukuran lebih kecil di mobile --}}
-                    py-2 sm:py-4">
+                    py-2 sm:py-4 {{ !$isRunning && $timeOutTs ? 'text-gray-600 opacity-50' : '' }}">
                 {{-- Display timer utama --}}
-                00:00:00
+                {{ $initialMainDisplay }}
             </h1>
             @if($hasLemburHistoryBeforeShift)
                 <div class="text-center text-gray-500 text-md font-semibold -mt-2 sm:-mt-4 mb-2">
@@ -24,9 +56,10 @@
             @endif
         </div>
 
-        <div id="lemburContainer" style="display: {{ $isLemburRunning ? 'block' : 'none' }};">
+        <div id="lemburContainer" wire:ignore.self style="display: {{ $isLemburRunning ? 'block' : 'none' }};">
             {{-- Timer Lembur --}}
             <h1 id="lemburDisplay"
+                wire:ignore.self
                 class="font-bold text-center 
                     text-3xl sm:text-5xl lg:text-6xl {{-- Ukuran lembur lebih kecil di mobile --}}
                     text-yellow-500 
@@ -34,7 +67,7 @@
                     py-2 sm:py-4 
                     rounded-md 
                     shadow-md">
-                00:00:00
+                {{ $initialLemburDisplay }}
             </h1>
         </div>
 
@@ -225,15 +258,18 @@
     </div>
     @push('scripts')
         {{-- JavaScript Timer --}}
-        <script type="module">
-            let timer;
+        <script>
+            let timer = null;
             let timeElapsed = 0;
             let isRunning = false;
             let isStopped = false;
 
-            let timerLembur;
+            let timerLembur = null;
             let timeElapsedLembur = 0;
             let isLemburRunning = false;
+
+            let activeStartTimestamp = null;
+            let activeLemburTimestamp = null;
 
             // Offset untuk mengatasi jam komputer user yang tidak akurat
             const serverTime = @json(now()->timestamp);
@@ -245,12 +281,13 @@
             }
 
             function updateTimerDisplay() {
+                const display = document.getElementById('timerDisplay');
+                if (!display) return;
+
                 const days = Math.floor(timeElapsed / 86400); // 1 hari = 86400 detik
                 const hours = Math.floor((timeElapsed % 86400) / 3600).toString().padStart(2, '0');
                 const minutes = Math.floor((timeElapsed % 3600) / 60).toString().padStart(2, '0');
                 const seconds = (timeElapsed % 60).toString().padStart(2, '0');
-
-                const display = document.getElementById('timerDisplay');
 
                 if (days > 0) {
                     // Jika sudah lebih dari 24 jam → Tampilkan format dengan hari
@@ -268,106 +305,75 @@
                 }
             }
 
-            let activeStartTimestamp = null;
-            let activeLemburTimestamp = null;
-
-            // Fungsi untuk memulai timer
+            // Fungsi untuk memulai timer utama
             function startTimer(startTimestamp) {
-                activeStartTimestamp = startTimestamp ? parseInt(startTimestamp) : null;
-                if (!isRunning) {
-                    isRunning = true;
-                    isStopped = false;
-                    timeElapsed = activeStartTimestamp ?
-                        Math.max(0, getRealTime() - activeStartTimestamp) :
-                        0;
-
-                    updateTimerDisplay();
-
-                    if (timer) clearInterval(timer);
-                    timer = setInterval(() => {
-                        if (activeStartTimestamp) {
-                            timeElapsed = Math.max(0, getRealTime() - activeStartTimestamp);
-                        } else {
-                            timeElapsed++;
-                        }
-                        updateTimerDisplay();
-                    }, 1000);
-                }
-            }
-
-            // Jika timer utama sudah berhenti → Hitung selisih langsung di frontend
-            if (!@json($isRunning) && @json($timeOut)) {
-                // const startTime = new Date(@json($timeIn) * 1000); // Konversi ke milidetik
-                // const endTime = new Date(@json($timeOut) * 1000); // Konversi ke milidetik
-
-                // ✅ Hitung selisih kerja utama dalam detik
-                // timeElapsed = Math.floor((endTime - startTime) / 1000);
-                timeElapsed = @json($timeOut) - @json($timeIn);
-
-                // ✅ Jika ada lembur → Tambahkan ke hasil akhir
-                if (@json($timeInLembur) && @json($timeOutLembur)) {
-                    const lemburStart = new Date(@json($timeInLembur) * 1000);
-                    const lemburEnd = new Date(@json($timeOutLembur) * 1000);
-
-                    // Hitung selisih waktu lembur
-                    const lemburElapsed = Math.floor((lemburEnd - lemburStart) / 1000);
-
-                    // ✅ Gabungkan hasil lembur ke hasil utama
-                    timeElapsed += lemburElapsed;
+                if (startTimestamp) {
+                    activeStartTimestamp = parseInt(startTimestamp);
+                } else if (!activeStartTimestamp) {
+                    activeStartTimestamp = @json($timeInTs) ? parseInt(@json($timeInTs)) : getRealTime();
                 }
 
-                isRunning = false;
-                isStopped = true;
+                isRunning = true;
+                isStopped = false;
+
+                timeElapsed = activeStartTimestamp ?
+                    Math.max(0, getRealTime() - activeStartTimestamp) :
+                    0;
 
                 updateTimerDisplay();
 
-                // Efek visual saat timer berhenti
-                const display = document.getElementById('timerDisplay');
-                display.classList.add('text-gray-600', 'opacity-50');
+                if (timer) clearInterval(timer);
+                timer = setInterval(() => {
+                    if (activeStartTimestamp) {
+                        timeElapsed = Math.max(0, getRealTime() - activeStartTimestamp);
+                    } else {
+                        timeElapsed++;
+                    }
+                    updateTimerDisplay();
+                }, 1000);
             }
 
             function updateLemburDisplay() {
-                const hours = Math.floor(timeElapsedLembur / 3600).toString().padStart(2, '0');
+                const display = document.getElementById('lemburDisplay');
+                if (!display) return;
+
+                const days = Math.floor(timeElapsedLembur / 86400);
+                const hours = Math.floor((timeElapsedLembur % 86400) / 3600).toString().padStart(2, '0');
                 const minutes = Math.floor((timeElapsedLembur % 3600) / 60).toString().padStart(2, '0');
                 const seconds = (timeElapsedLembur % 60).toString().padStart(2, '0');
 
-                const display = document.getElementById('lemburDisplay');
-                if (display) {
+                if (days > 0) {
+                    display.innerText = `${days}d ${hours}:${minutes}:${seconds}`;
+                } else {
                     display.innerText = `${hours}:${minutes}:${seconds}`;
                 }
             }
 
-
             function startLemburTimer(startTimestamp) {
-                activeLemburTimestamp = startTimestamp ? parseInt(startTimestamp) : null;
-                if (!isLemburRunning) {
-                    isLemburRunning = true;
-
-                    // ✅ Hitung selisih waktu lembur dari `startTimestamp`
-                    timeElapsedLembur = activeLemburTimestamp ?
-                        Math.max(0, getRealTime() - activeLemburTimestamp) :
-                        0;
-
-                    updateLemburDisplay();
-
-                    if (timerLembur) clearInterval(timerLembur);
-                    // ✅ Jalankan timer lembur setiap detik dengan real time
-                    timerLembur = setInterval(() => {
-                        if (activeLemburTimestamp) {
-                            timeElapsedLembur = Math.max(0, getRealTime() - activeLemburTimestamp);
-                        } else {
-                            timeElapsedLembur++;
-                        }
-                        updateLemburDisplay();
-                    }, 1000);
+                if (startTimestamp) {
+                    activeLemburTimestamp = parseInt(startTimestamp);
+                } else if (!activeLemburTimestamp) {
+                    activeLemburTimestamp = @json($timeInLemburTs) ? parseInt(@json($timeInLemburTs)) : getRealTime();
                 }
-            }
 
-            // Update timer lembur berdasarkan data `timeInLembur` dari backend
-            if (@json($isLemburRunning) && @json($timeInLembur)) {
-                startLemburTimer(@json($timeInLembur));
-            }
+                isLemburRunning = true;
 
+                timeElapsedLembur = activeLemburTimestamp ?
+                    Math.max(0, getRealTime() - activeLemburTimestamp) :
+                    0;
+
+                updateLemburDisplay();
+
+                if (timerLembur) clearInterval(timerLembur);
+                timerLembur = setInterval(() => {
+                    if (activeLemburTimestamp) {
+                        timeElapsedLembur = Math.max(0, getRealTime() - activeLemburTimestamp);
+                    } else {
+                        timeElapsedLembur++;
+                    }
+                    updateLemburDisplay();
+                }, 1000);
+            }
 
             function stopLemburTimer() {
                 isLemburRunning = false;
@@ -376,7 +382,19 @@
 
             // Tangkap event dari Livewire untuk memulai timer & perbarui UI tombol seketika
             window.addEventListener('timer-started', (event) => {
-                const startTimestamp = Array.isArray(event.detail) ? event.detail[0] : event.detail;
+                let startTimestamp = null;
+                if (event.detail !== undefined && event.detail !== null) {
+                    if (Array.isArray(event.detail)) {
+                        startTimestamp = event.detail[0]?.timestamp || event.detail[0];
+                    } else if (typeof event.detail === 'object') {
+                        startTimestamp = event.detail.timestamp || event.detail.time_in;
+                    } else {
+                        startTimestamp = event.detail;
+                    }
+                }
+                if (!startTimestamp) {
+                    startTimestamp = getRealTime();
+                }
 
                 // Jalankan timer
                 startTimer(startTimestamp);
@@ -415,7 +433,11 @@
 
             // Event untuk memulai timer lembur dari Livewire
             window.addEventListener('timer-lembur-started', (event) => {
-                startLemburTimer(event.detail);
+                let ts = null;
+                if (event.detail !== undefined && event.detail !== null) {
+                    ts = Array.isArray(event.detail) ? event.detail[0] : event.detail;
+                }
+                startLemburTimer(ts);
             });
 
             window.addEventListener('timer-lembur-stopped', () => {
@@ -440,15 +462,48 @@
             window.addEventListener('pageshow', sinkronkanWaktuSetelahBangun);
             window.addEventListener('focus', sinkronkanWaktuSetelahBangun);
 
-            // Jika sudah ada `timeIn` dan status berjalan → Mulai otomatis
-            if (@json($isRunning) && @json($timeIn)) {
-                startTimer(@json($timeIn));
+            // Inisialisasi awal timer dari data backend
+            function initAttendanceTimers() {
+                const isMainRunning = @json((bool)$isRunning);
+                const mainTimeIn = @json($timeInTs);
+                const isMainStopped = @json((bool)(!$isRunning && $timeOutTs));
+                const mainTimeOut = @json($timeOutTs);
+
+                const isLemburRun = @json((bool)$isLemburRunning);
+                const lemburTimeIn = @json($timeInLemburTs);
+
+                if (isMainRunning && mainTimeIn) {
+                    startTimer(mainTimeIn);
+                } else if (isMainStopped && mainTimeOut && mainTimeIn) {
+                    let elapsed = mainTimeOut - mainTimeIn;
+                    const lIn = @json($timeInLemburTs);
+                    const lOut = @json($timeOutLemburTs);
+                    if (lIn && lOut) {
+                        elapsed += Math.max(0, lOut - lIn);
+                    }
+                    timeElapsed = Math.max(0, elapsed);
+                    isRunning = false;
+                    isStopped = true;
+                    updateTimerDisplay();
+                }
+
+                if (isLemburRun && lemburTimeIn) {
+                    startLemburTimer(lemburTimeIn);
+                }
             }
 
-            // ✅ Jika timer lembur sudah berjalan → Mulai otomatis
-            if (@json($isLemburRunning) && @json($timeInLembur)) {
-                startLemburTimer(@json($timeInLembur));
-            }
+            // Expose ke global window
+            window.startTimer = startTimer;
+            window.updateTimerDisplay = updateTimerDisplay;
+            window.startLemburTimer = startLemburTimer;
+            window.stopLemburTimer = stopLemburTimer;
+            window.initAttendanceTimers = initAttendanceTimers;
+
+            // Jalankan inisialisasi segera & pada berbagai event browser / Livewire
+            initAttendanceTimers();
+            document.addEventListener('DOMContentLoaded', initAttendanceTimers);
+            document.addEventListener('livewire:initialized', initAttendanceTimers);
+            document.addEventListener('livewire:navigated', initAttendanceTimers);
         </script>
     @endpush
     {{-- Rencana Kerja --}}

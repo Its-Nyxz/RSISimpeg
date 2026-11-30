@@ -1420,6 +1420,50 @@ class Timer extends Component
     //         if ($result) return true;
     //     }
 
+    public function getTimeInTimestampProperty(): ?int
+    {
+        if (empty($this->timeIn)) return null;
+        if (is_numeric($this->timeIn)) return (int) $this->timeIn;
+        try {
+            return Carbon::parse($this->timeIn)->timestamp;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    public function getTimeOutTimestampProperty(): ?int
+    {
+        if (empty($this->timeOut)) return null;
+        if (is_numeric($this->timeOut)) return (int) $this->timeOut;
+        try {
+            return Carbon::parse($this->timeOut)->timestamp;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    public function getTimeInLemburTimestampProperty(): ?int
+    {
+        if (empty($this->timeInLembur)) return null;
+        if (is_numeric($this->timeInLembur)) return (int) $this->timeInLembur;
+        try {
+            return Carbon::parse($this->timeInLembur)->timestamp;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    public function getTimeOutLemburTimestampProperty(): ?int
+    {
+        if (empty($this->timeOutLembur)) return null;
+        if (is_numeric($this->timeOutLembur)) return (int) $this->timeOutLembur;
+        try {
+            return Carbon::parse($this->timeOutLembur)->timestamp;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
     //     $this->dispatch('alert-error', message: 'Anda tidak berada di area absensi yang diizinkan.');
     //     return false;
     // }
