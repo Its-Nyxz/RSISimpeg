@@ -245,7 +245,7 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
             }
 
             // Jika data sudah ada di DB (History), ambil dari DB
-            if ($gajiBruto && $existingPotongan->count() > 0) {
+            if ($gajiBruto) {
                 $user->setAttribute('nom_gapok', $gajiBruto->nom_gapok);
                 $user->setAttribute('nom_fungsi', $gajiBruto->nom_fungsi);
                 $user->setAttribute('nom_jabatan', $gajiBruto->nom_jabatan);
@@ -259,6 +259,8 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
                 $user->setAttribute('nom_pendapatan_rs', $gajiBruto->nom_pendapatan_rs);
                 $user->setAttribute('prosentase_tukin', ($gajiBruto->prosentase_tukin / 100));
                 $user->setAttribute('KPI', ($gajiBruto->KPI / 100));
+                $user->setAttribute('prosentase_hari_aktif', (($gajiBruto->prosentase_hari_aktif ?? 100) / 100));
+                $user->setAttribute('potongan_tukin', $gajiBruto->potongan_tukin ?? 0);
                 $user->setAttribute('nom_tukin_diterima', $gajiBruto->nom_tukin_diterima);
                 $user->setAttribute('total_bruto', $gajiBruto->total_bruto);
 
@@ -266,7 +268,6 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
                     $p->masterPotongan->nama => $p->nominal,
                 ]);
                 $user->setAttribute('potonganOtomasis', $potonganData->toArray());
-                // dd($user->toArray());
                 continue;
             }
 
@@ -343,6 +344,8 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
                 $total_bruto = $gapok + $nom_jabatan + $nom_fungsi + $nom_umum + $nom_khusus + $nom_makan + $nom_transport;
             }
 
+            $prevBruto = GajiBruto::where('user_id', $user->id)->latest('id')->first();
+
             $user->setAttribute('nom_gapok', $gapok);
             $user->setAttribute('nom_jabatan', $nom_jabatan);
             $user->setAttribute('nom_fungsi', $nom_fungsi);
@@ -351,6 +354,14 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
             $user->setAttribute('nom_transport', round($nom_transport));
             $user->setAttribute('nom_khusus', $nom_khusus);
             $user->setAttribute('nom_lainnya', 0);
+            $user->setAttribute('nom_lembur', 0);
+            $user->setAttribute('level_jabatan', $prevBruto?->level_jabatan ?? '-');
+            $user->setAttribute('nom_pendapatan_rs', $prevBruto?->nom_pendapatan_rs ?? 0);
+            $user->setAttribute('prosentase_tukin', $prevBruto ? ($prevBruto->prosentase_tukin / 100) : 0);
+            $user->setAttribute('KPI', $prevBruto ? ($prevBruto->KPI / 100) : 0);
+            $user->setAttribute('prosentase_hari_aktif', $prevBruto ? (($prevBruto->prosentase_hari_aktif ?? 100) / 100) : 1);
+            $user->setAttribute('potongan_tukin', $prevBruto?->potongan_tukin ?? 0);
+            $user->setAttribute('nom_tukin_diterima', $prevBruto?->nom_tukin_diterima ?? 0);
             $user->setAttribute('total_bruto', round($total_bruto));
 
             // Logika Potongan Otomatis

@@ -135,6 +135,57 @@ class DataCuti extends Component
         return $unitIds;
     }
 
+    private function getVisibleUnitIds($user): array
+    {
+        $hasChild = UnitKerja::where('parent_id', $user->unit_id)->exists();
+
+        return $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
+    }
+
+    private function applyUnitAndHierarchyScope($userQuery, $user): void
+    {
+        $unitIds = $this->getVisibleUnitIds($user);
+        $isDirektur = $user->hasRole('Direktur') || $user->jabatan_id == 1;
+        $isWadir = $user->hasRole('Wadir') || $user->jabatan_id == 2;
+
+        $userQuery->where(function ($q) use ($unitIds, $user, $isDirektur, $isWadir) {
+            $q->whereIn('unit_id', $unitIds)
+                ->orWhere('atasan_cuti_id', $user->id);
+
+            if ($isDirektur) {
+                $q->orWhereIn('jabatan_id', [2, 3])
+                    ->orWhereHas('roles', fn ($r) => $r->whereIn('name', ['Wadir', 'Manager']));
+            } elseif ($isWadir) {
+                $q->orWhere('jabatan_id', 3)
+                    ->orWhereHas('roles', fn ($r) => $r->where('name', 'Manager'));
+            }
+        });
+    }
+
+    private function canManageTargetCutiUser($user, $targetUser): bool
+    {
+        if ((int) $targetUser->atasan_cuti_id === (int) $user->id) {
+            return true;
+        }
+
+        if (in_array($targetUser->unit_id, $this->getVisibleUnitIds($user))) {
+            return true;
+        }
+
+        $isDirektur = $user->hasRole('Direktur') || $user->jabatan_id == 1;
+        $isWadir = $user->hasRole('Wadir') || $user->jabatan_id == 2;
+
+        if ($isDirektur && (in_array($targetUser->jabatan_id, [2, 3]) || $targetUser->hasAnyRole(['Wadir', 'Manager']))) {
+            return true;
+        }
+
+        if ($isWadir && ($targetUser->jabatan_id == 3 || $targetUser->hasRole('Manager'))) {
+            return true;
+        }
+
+        return false;
+    }
+
     /** ----------------------------------------------------------------
      * Load Data (for approval cuti - status 3,4)
      * ---------------------------------------------------------------- */
@@ -147,7 +198,7 @@ class DataCuti extends Component
         }
 
         // Kepegawaian memproses status 4 (menunggu persetujuan final) & status 3 (staf langsung kepegawaian)
-        // Atasan Langsung (Kepala Ruang/Instalasi) hanya memproses status 3 (menunggu persetujuan atasan)
+        // Atasan Langsung (Kepala Ruang/Instalasi/Unit/Wadir) memproses status 3 (menunggu persetujuan atasan)
         $statusIds = $this->isKepegawaian ? [3, 4] : [3];
 
         $query = CutiKaryawan::with(['user.unitkerja', 'jenisCuti', 'statusCuti'])
@@ -160,11 +211,8 @@ class DataCuti extends Component
             return $query->orderByDesc('id')->paginate(10);
         }
 
-        $hasChild = UnitKerja::where('parent_id', $user->unit_id)->exists();
-        $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
-
-        return $query->whereHas('user', function ($q) use ($unitIds) {
-            $q->whereIn('unit_id', $unitIds);
+        return $query->whereHas('user', function ($q) use ($user) {
+            $this->applyUnitAndHierarchyScope($q, $user);
         })->orderByDesc('id')->paginate(10);
     }
 
@@ -211,9 +259,7 @@ class DataCuti extends Component
         }
 
         if (! $this->isKepegawaian) {
-            $hasChild = UnitKerja::where('parent_id', $user->unit_id)->exists();
-            $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
-            $query->whereIn('unit_id', $unitIds);
+            $this->applyUnitAndHierarchyScope($query, $user);
         }
 
         // Only load 5 users at a time to leave vertical room for the detail table
@@ -438,7 +484,10 @@ class DataCuti extends Component
         /** ------------------------------------------------------------
          *  Jika user adalah Wadir/Direktur dan cuti dari Manager → Final
          *  ------------------------------------------------------------ */
-        if (in_array($user->jabatan_id, [1, 2]) && $cuti->user->jabatan_id == 3) {
+        $approverIsPimpinan = $user->hasAnyRole(['Wadir', 'Direktur']) || in_array($user->jabatan_id, [1, 2]);
+        $targetIsManager = $cuti->user && ($cuti->user->jabatan_id == 3 || $cuti->user->hasRole('Manager'));
+
+        if ($approverIsPimpinan && $targetIsManager) {
             $cutiStatus = 1; // Disetujui final
 
             // 🔥 Validasi sisa jatah cuti (Tahunan atau Tambahan)
@@ -462,7 +511,8 @@ class DataCuti extends Component
             // ✅ Final approval
             $cuti->update(['status_cuti_id' => $cutiStatus]);
             $this->applyCutiToJadwal($cuti, $targetUser);
-            $pesan = "Pengajuan cuti Anda telah <span class='text-success-600 font-bold'>Disetujui Final</span> oleh {$user->name} ({$user->jabatan->nama}){$pesanTambahan}.";
+            $jabatanLabel = $user->jabatan?->nama ?? ($user->hasRole('Direktur') ? 'Direktur' : 'Wadir');
+            $pesan = "Pengajuan cuti Anda telah <span class='text-success-600 font-bold'>Disetujui Final</span> oleh {$user->name} ({$jabatanLabel}){$pesanTambahan}.";
             Notification::send($targetUser, new UserNotification($pesan, '/pengajuan/cuti'));
 
             RiwayatApproval::create([
@@ -632,11 +682,9 @@ class DataCuti extends Component
             return;
         }
 
-        // Cek unit bawahan jika bukan Kepegawaian / Super Admin
+        // Cek unit bawahan / hierarki jika bukan Kepegawaian / Super Admin
         if (! $this->isKepegawaian) {
-            $hasChild = UnitKerja::where('parent_id', $user->unit_id)->exists();
-            $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
-            if (! in_array($targetUser->unit_id, $unitIds)) {
+            if (! $this->canManageTargetCutiUser($user, $targetUser)) {
                 session()->flash('error', 'Anda hanya memiliki izin membatalkan cuti karyawan pada unit kerja Anda.');
                 return;
             }

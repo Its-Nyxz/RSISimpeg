@@ -74,7 +74,8 @@ class KaryawanForm extends Component
     public $masakerja;
     public $roles;
     public $typeShift;
-    public $selectedRoles = [];
+    public $selectedRoles = '';
+    public $selectedRoleOpsional = '';
     public $selectedPendidikan; // ID pendidikan yang dipilih
     public $filteredGolongans = []; // Golongan yang difilter berdasarkan pendidikan
     public $filteredKhusus = [];
@@ -308,7 +309,7 @@ class KaryawanForm extends Component
             $this->gol = $user->gol_id;
             $this->khusus = $user->khusus_id;
             $this->selectedPph = $user->kategori_id;
-            $this->selectedRoles = $user->roles->pluck('id')->toArray();
+            $this->loadSelectedUserRoles($user);
             $this->typeShift = $user->type_shift;
             $this->bpjsOrtu = (bool) $user->bpjs_ortu;
             $this->jenisKaryawanNama = JenisKaryawan::find($this->selectedJenisKaryawan)?->nama;
@@ -372,6 +373,7 @@ class KaryawanForm extends Component
             'khusus' => 'nullable',
             'selectedPph' => 'nullable',
             'selectedRoles' => 'nullable',
+            'selectedRoleOpsional' => 'nullable',
             'typeShift' => 'nullable',
             'sisa_cuti' => 'nullable|numeric|min:0',
             'cuti_tambahan' => 'nullable|numeric|min:0',
@@ -443,10 +445,7 @@ class KaryawanForm extends Component
         );
 
         // Update roles jika user baru dibuat atau diperbarui
-        if (!empty($this->selectedRoles)) {
-            $roles = Role::whereIn('id', (array) $this->selectedRoles)->pluck('name')->toArray();
-            $user->syncRoles($roles);
-        }
+        $this->syncUserRoles($user);
 
         if (strtolower($jenis) === 'tetap') {
             $currentYear = Carbon::now('Asia/Jakarta')->year;
@@ -533,6 +532,7 @@ class KaryawanForm extends Component
             'khusus' => 'nullable',
             'selectedPph' => 'nullable',
             'selectedRoles' => 'nullable',
+            'selectedRoleOpsional' => 'nullable',
             'typeShift' => 'nullable',
             'sisa_cuti' => 'nullable|numeric|min:0',
             'cuti_tambahan' => 'nullable|numeric|min:0',
@@ -800,10 +800,7 @@ class KaryawanForm extends Component
             }
         }
 
-        if (!empty($this->selectedRoles)) {
-            $roles = Role::whereIn('id', (array) $this->selectedRoles)->pluck('name')->toArray();
-            $user->syncRoles($roles);
-        }
+        $this->syncUserRoles($user);
 
         return redirect()->route('detailkaryawan.show', $this->user_id)
             ->with('success', 'Karyawan berhasil diupdate.');
@@ -910,6 +907,64 @@ class KaryawanForm extends Component
             $this->updatedSelectedPendidikan($this->selectedPendidikan);
         }
     }
+
+    public function updatedSelectedRoles($value)
+    {
+        if ((string) $this->selectedRoleOpsional === (string) $value) {
+            $this->selectedRoleOpsional = '';
+        }
+    }
+
+    private function loadSelectedUserRoles(User $user): void
+    {
+        $priority = [
+            'Super Admin',
+            'Direktur',
+            'Wadir',
+            'Manager',
+            'Kepala Seksi Kepegawaian',
+            'Kepala Seksi Keuangan',
+            'Kepala Seksi',
+            'Kepala Unit',
+            'Kepala Instalasi',
+            'Kepala Ruang',
+            'Kepala Sub Unit',
+            'Penanggung Jawab',
+            'Koordinator',
+            'Staf Kepegawaian',
+            'Staf Keuangan',
+            'Staf',
+        ];
+
+        $sortedRoles = $user->roles->sortBy(function ($role) use ($priority) {
+            $idx = array_search($role->name, $priority);
+
+            return $idx === false ? 999 : $idx;
+        })->values();
+
+        $this->selectedRoles = isset($sortedRoles[0]) ? (string) $sortedRoles[0]->id : '';
+        $this->selectedRoleOpsional = isset($sortedRoles[1]) ? (string) $sortedRoles[1]->id : '';
+    }
+
+    private function syncUserRoles(User $user): void
+    {
+        $authUser = auth()->user();
+        if (! $authUser || (! $authUser->can('hak-akses') && ! $authUser->hasRole('Super Admin'))) {
+            return;
+        }
+
+        $roleIds = array_values(array_unique(array_filter([
+            $this->selectedRoles,
+            $this->selectedRoleOpsional,
+        ])));
+
+        $roles = ! empty($roleIds)
+            ? Role::whereIn('id', $roleIds)->pluck('name')->toArray()
+            : [];
+
+        $user->syncRoles($roles);
+    }
+
     public function render()
     {
         return view('livewire.karyawan-form');

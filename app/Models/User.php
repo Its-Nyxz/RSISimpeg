@@ -188,6 +188,16 @@ class User extends Authenticatable
     {
         return $this->belongsTo(UnitKerja::class, 'unit_id');
     }
+
+    public function atasanCuti()
+    {
+        return $this->belongsTo(User::class, 'atasan_cuti_id');
+    }
+
+    public function bawahanCuti()
+    {
+        return $this->hasMany(User::class, 'atasan_cuti_id');
+    }
     public function absen()
     {
         return $this->hasMany(Absen::class, 'user_id');

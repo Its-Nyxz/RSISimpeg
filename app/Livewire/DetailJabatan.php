@@ -53,6 +53,7 @@ class DetailJabatan extends Component
             'approval-cuti',
             'approval-izin',
             'approval-tukar-jadwal',
+            'upload-kelengkapan-karyawan',
             'resign-kerja',
             'view-import-gaji',
             // 'view-poin-peran',

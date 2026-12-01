@@ -685,15 +685,20 @@
                                 @enderror
                             </td>
                         </tr>
+                        @php
+                            $canEditHakAkses = auth()->user()?->can('hak-akses') || auth()->user()?->hasRole('Super Admin');
+                        @endphp
                         <tr>
                             <td style="width: 40%">
                                 <label for="roles" class="block mb-2 text-sm font-medium text-gray-900">
-                                    Hak Akses <span class="text-sm text-red-500">*</span></label>
+                                    Hak Akses <span class="text-sm text-red-500">*</span>
+                                </label>
                             </td>
                             <td>
                                 <div>
                                     <select id="roles" wire:model.live="selectedRoles"
-                                        class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-success-500 focus:border-success-500 block w-full p-2.5 ">
+                                        @disabled(!$canEditHakAkses)
+                                        class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-success-500 focus:border-success-500 block w-full p-2.5 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed">
                                         <option value="">Pilih Hak Akses</option>
                                         @foreach ($roles as $role)
                                             <option value="{{ $role->id }}">
@@ -701,6 +706,32 @@
                                             </option>
                                         @endforeach
                                     </select>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="width: 40%">
+                                <label for="role_opsional" class="block mb-2 text-sm font-medium text-gray-900">
+                                    Hak Akses <span class="text-xs font-normal text-gray-500">(Opsional)</span>
+                                </label>
+                            </td>
+                            <td>
+                                <div>
+                                    <select id="role_opsional" wire:model.live="selectedRoleOpsional"
+                                        @disabled(!$canEditHakAkses)
+                                        class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-success-500 focus:border-success-500 block w-full p-2.5 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed">
+                                        <option value="">Pilih Hak Akses Opsional</option>
+                                        @foreach ($roles as $role)
+                                            @if ((string) $role->id !== (string) $selectedRoles)
+                                                <option value="{{ $role->id }}">
+                                                    {{ ucwords(str_replace('_', ' ', $role->name)) }}
+                                                </option>
+                                            @endif
+                                        @endforeach
+                                    </select>
+                                    @if (!$canEditHakAkses)
+                                        <p class="mt-1 text-xs text-gray-500">Hak akses hanya dapat diubah oleh Admin / Kepegawaian.</p>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
