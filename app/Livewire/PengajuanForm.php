@@ -342,7 +342,7 @@ class PengajuanForm extends Component
                     : 'required|date|after_or_equal:today',
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
-                'bukti_cuti' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+                'bukti_cuti' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
             ]);
 
             $user = $this->userid

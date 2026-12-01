@@ -754,8 +754,58 @@ class DataCuti extends Component
     }
 
     /** ----------------------------------------------------------------
-     *  download
+     *  Hapus Pengajuan Cuti dari Riwayat Cuti
+     *  Khusus Super Admin dan Kepegawaian
      *  ---------------------------------------------------------------- */
+    public function hapusCuti($cutiId)
+    {
+        $user = auth()->user();
+
+        // Penghapusan hanya boleh dilakukan dari halaman Riwayat Cuti.
+        if (! $this->isRiwayatCuti) {
+            session()->flash('error', 'Penghapusan hanya dapat dilakukan melalui Riwayat Cuti.');
+            return;
+        }
+
+        // Batasi hanya untuk Super Admin dan Kepegawaian.
+        if (! $user->hasRole('Super Admin') && ! $user->isKepegawaian()) {
+            session()->flash('error', 'Anda tidak memiliki izin untuk menghapus cuti.');
+            return;
+        }
+
+        $cuti = CutiKaryawan::find($cutiId);
+
+        if (! $cuti) {
+            session()->flash('error', 'Pengajuan cuti tidak ditemukan.');
+            return;
+        }
+
+        if ((int) $cuti->user_id !== (int) $this->selectedRiwayatUserId) {
+            session()->flash('error', 'Data cuti tidak sesuai dengan karyawan yang dipilih.');
+            return;
+        }
+
+        if ((int) $cuti->status_cuti_id === 1) {
+            session()->flash('error', 'Cuti sudah disetujui. Batalkan cuti terlebih dahulu sebelum menghapus riwayatnya.');
+            return;
+        }
+
+        try {
+            DB::transaction(function () use ($cuti) {
+                // Hapus riwayat approval yang terkait dengan pengajuan ini.
+                RiwayatApproval::where('cuti_id', $cuti->id)->delete();
+
+                // Hapus pengajuan cuti.
+                $cuti->delete();
+            });
+
+            $this->resetPage('detailsPage');
+            session()->flash('success', 'Riwayat pengajuan cuti berhasil dihapus.');
+        } catch (\Throwable $th) {
+            session()->flash('error', 'Terjadi kesalahan saat menghapus cuti: ' . $th->getMessage());
+        }
+    }
+
     public function export($param)
     {
         $bulan = $param['bulan'];
@@ -777,8 +827,6 @@ class DataCuti extends Component
         } else {
             $filename = "riwayat_cuti_{$monthName}_{$tahun}.xlsx";
         }
-
-        // dd($param, $filename);
 
         return Excel::download(
             new ExportRiwayat($bulan, $tahun, $unit, $unitId, $jenisId, $keyword, $mode, $selected, 'cuti'),
@@ -833,9 +881,6 @@ class DataCuti extends Component
         }
     }
 
-    /** ----------------------------------------------------------------
-     *  Render
-     *  ---------------------------------------------------------------- */
     public function render()
     {
         $cutiData = null;

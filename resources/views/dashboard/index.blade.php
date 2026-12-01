@@ -19,7 +19,7 @@
                                     $selesai = \Carbon\Carbon::parse($file->selesai); 
                                     $sisaHari = intval(now()->diffInDays($selesai)); 
                                 @endphp 
-                                @if ($sisaHari <= 7) 
+                                @if ($sisaHari <= 14) 
                                     <li class="border-b border-yellow-200 pb-1 last:border-0"> 
                                         @if (auth()->user()->unitKerja?->id === 87 || auth()->user()->hasRole('Super Admin')) 
                                             <strong class="block md:inline">{{ $file->user->name ?? '-' }}</strong> 
