@@ -1,4 +1,3 @@
-
 <div>
     <x-card title="{{ $judul }}">
         <p class="text-gray-600 mb-4">{{ $deskripsi }}</p>
@@ -103,6 +102,8 @@
                 @enderror
             </div>
 
+            {{-- Foto surat izin: tidak ditampilkan untuk izin pernikahan, opname, keluarga meninggal, istri melahirkan, dan menghitankan anak --}}
+            @if ($this->perluFotoIzin())
             <!-- Foto Surat Izin -->
             <div class="form-group mb-4" x-data="{ previewOpen: false }">
                 <label for="bukti_izin" class="block text-sm font-medium text-gray-700">
@@ -158,6 +159,7 @@
                     </div>
                 @endif
             </div>
+            @endif
         @else
             <!-- Tanggal (Untuk Tukar Jadwal) -->
             <div class="mb-4">
@@ -189,7 +191,8 @@
             @endif
         @endif
 
-        @if ($tipe === 'cuti')
+        {{-- Foto surat cuti: tidak ditampilkan untuk cuti tahunan, melahirkan, keguguran, dan pernikahan --}}
+        @if ($tipe === 'cuti' && $this->perluFotoCuti())
             <div class="form-group mb-4">
                 <label for="bukti_cuti" class="block text-sm font-medium text-gray-700">Foto Surat Cuti</label>
                 <input
