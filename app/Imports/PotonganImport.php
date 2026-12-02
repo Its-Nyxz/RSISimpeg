@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use Carbon\Carbon;
 use App\Models\User;
 use App\Models\Potongan;
 use App\Models\GajiBruto;
@@ -106,20 +107,34 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
             $prosentase_tukin   = (float) ($row[14] ?? 0) * 100;
             $KPI                = (float) ($row[15] ?? 0) * 100;
 
+            $daysInMonth = Carbon::createFromDate($this->tahun, $this->bulan, 1)->daysInMonth;
+
             if ($isNewTemplate) {
-                $rawHariAktif = isset($row[16]) && $row[16] !== '' ? (float) $row[16] : 1.0;
-                // Normalisasi desimal (misal 1 atau 0.8 dikonversi ke persen 100 atau 80)
-                $prosentase_hari_aktif = $rawHariAktif <= 1.0 ? ($rawHariAktif * 100) : $rawHariAktif;
-                $potongan_tukin = (int) ($row[17] ?? 0);
+                // Kolom Q (16): Jumlah Hari Aktif (misal 24 dari 30 hari, default full sebulan)
+                $rawHariAktif = isset($row[16]) && $row[16] !== '' ? (float) $row[16] : (float) $daysInMonth;
+                $hariAktif = max(0.0, min((float) $daysInMonth, $rawHariAktif));
+                $prosentase_hari_aktif = $daysInMonth > 0
+                    ? round(($hariAktif / $daysInMonth) * 100, 4)
+                    : 100.0;
 
-                $tukinKotor = $nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100) * ($prosentase_hari_aktif / 100);
-                $calculatedTukin = (int) max(0, round($tukinKotor - $potongan_tukin));
+                // Kolom R (17): Potongan Tukin dalam Persentase (Excel % cell: 5% = 0.05 -> 5.0; atau angka 5 -> 5.0)
+                $rawPotongan = isset($row[17]) && $row[17] !== '' ? (float) $row[17] : 0.0;
+                $potongan_tukin_persen = ($rawPotongan > 0 && $rawPotongan <= 1)
+                    ? round($rawPotongan * 100, 4)
+                    : round($rawPotongan, 4);
+                $potongan_tukin_persen = max(0.0, min(100.0, $potongan_tukin_persen));
 
-                $nom_tukin_diterima = isset($row[18]) && is_numeric($row[18]) && (int)$row[18] > 0
-                    ? (int) $row[18]
+                $tukinSebelumPotongan = $nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100) * ($hariAktif / max(1, $daysInMonth));
+                $calculatedTukin = (int) max(0, round($tukinSebelumPotongan * (1 - ($potongan_tukin_persen / 100))));
+                $potongan_tukin = (int) max(0, round($tukinSebelumPotongan - $calculatedTukin));
+
+                $nom_tukin_diterima = isset($row[18]) && is_numeric($row[18]) && ((int) $row[18] > 0 || $calculatedTukin === 0)
+                    ? (int) max(0, round((float) $row[18]))
                     : $calculatedTukin;
             } else {
+                $hariAktif = (float) $daysInMonth;
                 $prosentase_hari_aktif = 100.0;
+                $potongan_tukin_persen = 0.0;
                 $potongan_tukin = 0;
                 $nom_tukin_diterima = (int) ($row[16] ?? (int) round($nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100)));
             }
@@ -151,7 +166,10 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
                     'nom_pendapatan_rs'      => $nom_pendapatan_rs,
                     'prosentase_tukin'       => $prosentase_tukin,
                     'KPI'                    => $KPI,
+                    'hari_aktif'             => $hariAktif,
+                    'jumlah_hari_bulan'      => $daysInMonth,
                     'prosentase_hari_aktif'  => $prosentase_hari_aktif,
+                    'potongan_tukin_persen'  => $potongan_tukin_persen,
                     'potongan_tukin'         => $potongan_tukin,
                     'nom_tukin_diterima'     => $nom_tukin_diterima,
                     'total_bruto'            => $total_akhir_bruto,

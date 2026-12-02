@@ -249,7 +249,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/userprofile/download/{id}', function ($id) {
         $file = SourceFile::findOrFail($id);
 
-        if ($file->user_id !== Auth::id() && !Auth::user()->can('upload-kelengkapan-karyawan')) {
+        if ($file->user_id !== Auth::id() && !Auth::user()->canUploadKelengkapanKaryawan()) {
             abort(403, 'Anda tidak memiliki hak akses untuk mengunduh dokumen ini.');
         }
 
