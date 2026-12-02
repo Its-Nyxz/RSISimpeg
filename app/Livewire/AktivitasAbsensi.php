@@ -451,10 +451,12 @@ class AktivitasAbsensi extends Component
     {
         $userRoles = collect(Auth::user()->roles()->pluck('name'));
 
-        // Cek apakah user adalah SuperAdmin atau dari Unit Kepegawaian
-        $isSuperAdmin = $userRoles->contains(function ($name) {
-            return str_contains($name, 'Super') || str_contains($name, 'Administrator');
-        });
+        // Cek apakah user adalah SuperAdmin, Administrator, Wadir/Direktur, atau dari Unit Kepegawaian
+        $isSuperAdminOrPimpinan = $userRoles->contains(function ($name) {
+            return str_contains($name, 'Super')
+                || str_contains($name, 'Administrator')
+                || in_array($name, ['Wadir', 'Direktur']);
+        }) || in_array(Auth::user()->jabatan_id, [1, 2]);
 
         // Cek apakah user dari unit kepegawaian (sesuaikan dengan nama unit di database Anda)
         $isHRUnit = auth()->user()->unitKerja &&
@@ -463,21 +465,19 @@ class AktivitasAbsensi extends Component
                 str_contains(strtolower(auth()->user()->unitKerja->nama), 'hrd') ||
                 str_contains(strtolower(auth()->user()->unitKerja->nama), 'hr'));
 
-        $this->canAccessAllUnits = $isSuperAdmin || $isHRUnit;
+        $this->canAccessAllUnits = $isSuperAdminOrPimpinan || $isHRUnit;
     }
 
     private function loadUnits()
     {
         if ($this->canAccessAllUnits) {
             // Jika bisa akses semua unit, load semua
-            // $this->units = UnitKerja::pluck('nama', 'id')->toArray();
             $this->units = UnitKerja::all();
         } else {
-            // Jika tidak, hanya unit sendiri
-            // $this->units = UnitKerja::where('id', auth()->user()->unit_id);
-            //     ->pluck('nama', 'id')
-            //     ->toArray();
-            $this->units = UnitKerja::where('id', auth()->user()->unit_id)->get();
+            // Jika tidak, unit sendiri + child unit (jika ada)
+            $this->units = UnitKerja::where('id', auth()->user()->unit_id)
+                ->orWhere('parent_id', auth()->user()->unit_id)
+                ->get();
         }
     }
 
@@ -539,8 +539,10 @@ class AktivitasAbsensi extends Component
         $this->canExportAll = $roles->contains(function ($id, $name) {
             return $name === 'Kepala Seksi Kepegawaian' ||
                 $name === 'Kepala Unit' ||
+                $name === 'Wadir' ||
+                $name === 'Direktur' ||
                 $id == 2 || $name === 'Super Admin';
-        });
+        }) || in_array(Auth::user()->jabatan_id, [1, 2]);
     }
 
     public function openExportAllModal()

@@ -31,6 +31,57 @@
         </div>  
   
     @endif  
+
+    {{-- Pilihan Karyawan (Khusus Role dengan Permission upload-kelengkapan-karyawan) --}}
+    @if ($canUploadOthers)
+        <div class="p-4 bg-emerald-50 border border-emerald-300 rounded-xl shadow-xs">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="p-2.5 bg-emerald-600 text-white rounded-lg flex-shrink-0 mt-0.5">
+                        <i class="fa-solid fa-users-gear text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                                Mode Kelengkapan Karyawan
+                            </span>
+                        </div>
+                        <h3 class="font-extrabold text-gray-900 text-sm md:text-base mt-1">
+                            Upload Berkas Atas Nama Karyawan
+                        </h3>
+                        <p class="text-xs text-gray-600 mt-0.5">
+                            Pilih karyawan untuk membantu mengunggah dokumen kelengkapan mereka.
+                        </p>
+                    </div>
+                </div>
+                <div class="w-full md:w-80">
+                    <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                        Pilih Karyawan:
+                    </label>
+                    <select wire:model.live="target_user_id" class="w-full border border-emerald-400 rounded-lg p-2.5 text-sm bg-white focus:ring-2 focus:ring-emerald-500 font-medium">
+                        <option value="{{ auth()->id() }}">-- Diri Sendiri ({{ auth()->user()->name }}) --</option>
+                        @foreach ($accessibleUsers as $u)
+                            @if ($u->id !== auth()->id())
+                                <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->unitKerja?->nama ?? 'Tanpa Unit' }})</option>
+                            @endif
+                        @endforeach
+                    </select>
+                </div>
+            </div>
+
+            @if ($targetUser->id !== auth()->id())
+                <div class="mt-3 pt-3 border-t border-emerald-200 flex items-center justify-between text-xs text-emerald-900">
+                    <div class="flex items-center gap-1.5 font-semibold">
+                        <i class="fa-solid fa-user-check text-emerald-600"></i>
+                        <span>Target Upload: <strong>{{ $targetUser->name }}</strong> ({{ $targetUser->unitKerja?->nama ?? 'Tanpa Unit' }})</span>
+                    </div>
+                    <button type="button" wire:click="$set('target_user_id', {{ auth()->id() }})" class="text-emerald-700 hover:text-emerald-900 underline font-medium cursor-pointer">
+                        Kembalikan ke Akun Saya
+                    </button>
+                </div>
+            @endif
+        </div>
+    @endif  
   
     <div class="space-y-4">  
   
@@ -229,9 +280,16 @@
   
     <div class="mt-6">  
   
-        <h2 class="text-xl font-bold">  
-            Daftar Dokumen Saya  
-        </h2>  
+        <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold text-gray-900">  
+                Daftar Dokumen: <span class="text-emerald-700">{{ $targetUser->id === auth()->id() ? 'Saya' : $targetUser->name }}</span>
+            </h2>
+            @if ($targetUser->id !== auth()->id())
+                <span class="text-xs bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full font-semibold">
+                    {{ $uploadedFiles->count() }} Dokumen Terunggah
+                </span>
+            @endif
+        </div>  
   
         <div class="mt-4 space-y-2">  
   

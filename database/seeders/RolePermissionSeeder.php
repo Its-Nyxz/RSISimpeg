@@ -15,6 +15,7 @@ class RolePermissionSeeder extends Seeder
             'Super Admin',
             'Kepala Seksi Kepegawaian',
             'Kepala Seksi Keuangan',
+            'Wadir',
             'Manager',
             'Kepala Unit',
             'Kepala Sub Unit',
@@ -75,6 +76,7 @@ class RolePermissionSeeder extends Seeder
             'jatah-cuti',
             'override-lokasi',
             'penyesuaian',
+            'upload-kelengkapan-karyawan',
         ];
 
         // Tambahkan permission ke database
@@ -188,6 +190,22 @@ class RolePermissionSeeder extends Seeder
                 'timer',
                 'list-history',
                 'detail-data-karyawan',
+                'approval-cuti',
+                'approval-izin',
+                'approval-tukar-jadwal',
+                'view-kepegawaian',
+                'upload-kelengkapan-karyawan',
+            ])->get(),
+
+            'Wadir' => Permission::whereIn('name', [
+                'timer',
+                'list-history',
+                'detail-data-karyawan',
+                'approval-cuti',
+                'approval-izin',
+                'approval-tukar-jadwal',
+                'view-kepegawaian',
+                'upload-kelengkapan-karyawan',
             ])->get(),
         ];
 

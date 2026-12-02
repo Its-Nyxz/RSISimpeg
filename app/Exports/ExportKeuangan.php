@@ -56,7 +56,7 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
         $idrFormat = '_-\R\p* #,##0_-;-\R\p* #,##0_-;_-\R\p* "-"_-;_-@_-';
 
         $formats = [
-            // TUNJANGAN TETAP & TIDAK TETAP (E sampai L)
+            // TUNJANGAN TETAP & TIDAK TETAP (E sampai M)
             'E' => $idrFormat,
             'F' => $idrFormat,
             'G' => $idrFormat,
@@ -64,32 +64,35 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             'I' => $idrFormat,
             'J' => $idrFormat,
             'K' => $idrFormat,
+            'L' => $idrFormat,
             'M' => $idrFormat,
 
-            // Persentase dengan titik desimal (6 digit)
-            'P' => '0.0000%',
             // Pendapatan RS
             'O' => $idrFormat,
+            // Persentase dengan titik desimal (6 digit)
+            'P' => '0.0000%',
             // KPI dengan titik desimal (1 digit)
             'Q' => '0.0%',
-
-            'R' => $idrFormat,
+            // % Hari Aktif
+            'R' => '0.0%',
+            // Potongan Tukin
             'S' => $idrFormat,
-
-
-
+            // Tukin Diterima
+            'T' => $idrFormat,
+            // Total Bruto
+            'U' => $idrFormat,
         ];
         // $jumlahPotongan = MasterPotongan::orderBy('id')->count();
         $jumlahPotongan = MasterPotongan::aktifTerurut()->count();
         if ($jumlahPotongan > 0) {
-            // Kolom T adalah kolom ke-20
-            $startColumnIndex = 20;
+            // Kolom V adalah kolom ke-22
+            $startColumnIndex = 22;
             $endColumnIndex = $startColumnIndex + $jumlahPotongan - 1 + 2;
 
             $startLetter = Coordinate::stringFromColumnIndex($startColumnIndex);
             $endLetter = Coordinate::stringFromColumnIndex($endColumnIndex);
 
-            // Tambahkan range format ke array (Contoh: 'R:T' => IDR)
+            // Tambahkan range format ke array (Contoh: 'V:X' => IDR)
             $formats[$startLetter . ':' . $endLetter] = $idrFormat;
         }
 
@@ -208,8 +211,10 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             $user->nom_lembur = $bruto?->nom_lembur ?? 0;
             $user->level_jabatan = $bruto?->level_jabatan ?? '-';
             $user->nom_pendapatan_rs = $bruto?->nom_pendapatan_rs ?? 0;
-            $user->prosentase_tukin = $bruto?->prosentase_tukin ?? 0;
-            $user->KPI = $bruto?->KPI ?? 0;
+            $user->prosentase_tukin = $bruto?->prosentase_tukin ? (($bruto->prosentase_tukin > 1) ? $bruto->prosentase_tukin / 100 : $bruto->prosentase_tukin) : 0;
+            $user->KPI = $bruto?->KPI ? (($bruto->KPI > 1) ? $bruto->KPI / 100 : $bruto->KPI) : 0;
+            $user->prosentase_hari_aktif = $bruto ? (($bruto->prosentase_hari_aktif > 1) ? $bruto->prosentase_hari_aktif / 100 : $bruto->prosentase_hari_aktif) : 1;
+            $user->potongan_tukin = $bruto?->potongan_tukin ?? 0;
             $user->nom_tukin_diterima = $bruto?->nom_tukin_diterima ?? 0;
 
             $user->total_bruto = $bruto?->total_bruto ?? 0;

@@ -33,9 +33,14 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
         $masterPotongans = MasterPotongan::aktifTerurut()->get();
         $mapPotongans = $masterPotongans->keyBy('slug');
 
-        // 3. Mapping Header Potongan (Dimulai dari Indeks 19: Pinjaman Koperasi) -> ganti ke 18 krn 'slug' dihapus
+        // 3. Mapping Header Potongan (Deteksi dinamis template baru 20 kolom atau lama 18 kolom)
+        $allHeaderSlugs = collect($header)->map(fn($h) => $h ? Str::slug(trim($h)) : null);
+        $isNewTemplate = $allHeaderSlugs->contains(fn($s) => str_contains($s ?? '', 'hari-aktif'))
+            || $allHeaderSlugs->contains(fn($s) => str_contains($s ?? '', 'potongan-tukin'));
+        $potonganStartOffset = $isNewTemplate ? 20 : 18;
+
         $headerSlugs = collect($header)
-            ->slice(offset: 18)
+            ->slice(offset: $potonganStartOffset)
             ->map(fn($h) => $h ? Str::slug(trim($h)) : null)
             ->values();
 
@@ -100,21 +105,26 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
 
             $prosentase_tukin   = (float) ($row[14] ?? 0) * 100;
             $KPI                = (float) ($row[15] ?? 0) * 100;
-            // $nom_tukin_diterima = (int) ($row[16] ?? 0);
-            $nom_tukin_diterima = (int) ($row[16] ?? (int) round($nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100)));
-            // index 18 = TOTAL BRUTO dari file Excel, tidak perlu dipakai karena dihitung ulang
-            // dd($nom_tukin_diterima);
 
-            // $nom_makan     = (int) $this->cleanRupiah($row[9] ?? 0);
-            // $nom_transport = (int) $this->cleanRupiah($row[10] ?? 0);
-            // $nom_khusus    = (int) $this->cleanRupiah($row[11] ?? 0);
+            if ($isNewTemplate) {
+                $rawHariAktif = isset($row[16]) && $row[16] !== '' ? (float) $row[16] : 1.0;
+                // Normalisasi desimal (misal 1 atau 0.8 dikonversi ke persen 100 atau 80)
+                $prosentase_hari_aktif = $rawHariAktif <= 1.0 ? ($rawHariAktif * 100) : $rawHariAktif;
+                $potongan_tukin = (int) ($row[17] ?? 0);
+
+                $tukinKotor = $nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100) * ($prosentase_hari_aktif / 100);
+                $calculatedTukin = (int) max(0, round($tukinKotor - $potongan_tukin));
+
+                $nom_tukin_diterima = isset($row[18]) && is_numeric($row[18]) && (int)$row[18] > 0
+                    ? (int) $row[18]
+                    : $calculatedTukin;
+            } else {
+                $prosentase_hari_aktif = 100.0;
+                $potongan_tukin = 0;
+                $nom_tukin_diterima = (int) ($row[16] ?? (int) round($nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100)));
+            }
 
             // Hitung ulang bruto untuk memastikan validitas
-            // $total_bruto = $gapok + $nom_jabatan + $nom_fungsi + $nom_umum + $nom_khusus + $nom_makan + $nom_transport + $nom_lainnya;
-
-            // Perhitungan Bruto Baru dengan Menambahkan Lembur
-            // $total_bruto = $gapok + $nom_jabatan + $nom_fungsi + $nom_umum + $nom_lembur + $nom_lainnya + $nom_poskes;
-            // --- RUMUS SUM ---
             $total_bruto = $gapok + $nom_fungsi + $nom_jabatan + $nom_umum + $nom_poskes + $nom_lainnya + $nom_lembur + $nom_makan + $nom_transport;
 
             // Jika Anda ingin TOTAL AKHIR (termasuk Tukin Diterima)
@@ -128,31 +138,33 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
                     'tahun_penggajian' => $this->tahun,
                 ],
                 [
-                    'nom_gapok'         => $gapok,
-                    'nom_jabatan'       => $nom_jabatan,
-                    'nom_fungsi'        => $nom_fungsi,
-                    'nom_umum'          => $nom_umum,
-                    'nom_makan'         => $nom_makan,
-                    'nom_transport'     => $nom_transport,
-                    'nom_lainnya'           => $nom_lainnya,
-                    'nom_poskes'        => $nom_poskes,
-                    'nom_lembur'        => $nom_lembur,
-                    'level_jabatan'     => $level_jabatan,
-                    'nom_pendapatan_rs' => $nom_pendapatan_rs,
-                    'prosentase_tukin'  => $prosentase_tukin,
-                    'KPI'               => $KPI,
-                    'nom_tukin_diterima' => $nom_tukin_diterima,
-                    'total_bruto'       => $total_akhir_bruto,
-                    'created_at'        => now(),
+                    'nom_gapok'              => $gapok,
+                    'nom_jabatan'            => $nom_jabatan,
+                    'nom_fungsi'             => $nom_fungsi,
+                    'nom_umum'               => $nom_umum,
+                    'nom_makan'              => $nom_makan,
+                    'nom_transport'          => $nom_transport,
+                    'nom_lainnya'            => $nom_lainnya,
+                    'nom_poskes'             => $nom_poskes,
+                    'nom_lembur'             => $nom_lembur,
+                    'level_jabatan'          => $level_jabatan,
+                    'nom_pendapatan_rs'      => $nom_pendapatan_rs,
+                    'prosentase_tukin'       => $prosentase_tukin,
+                    'KPI'                    => $KPI,
+                    'prosentase_hari_aktif'  => $prosentase_hari_aktif,
+                    'potongan_tukin'         => $potongan_tukin,
+                    'nom_tukin_diterima'     => $nom_tukin_diterima,
+                    'total_bruto'            => $total_akhir_bruto,
+                    'created_at'             => now(),
                 ]
             );
 
             // Gunakan total bruto hasil hitung sistem
             $brutoNominal = $bruto->total_bruto;
 
-            // 7. Proses Potongan yang ada di Kolom Excel (Indeks 19 ke atas) -> ganti ke 18
+            // 7. Proses Potongan yang ada di Kolom Excel
             foreach ($headerSlugs as $i => $slugKey) {
-                $colIndex = $i + 18; // <- geser index ke 18
+                $colIndex = $i + $potonganStartOffset;
                 $val = $row[$colIndex] ?? null;
                 $originalHeader = $header[$colIndex] ?? 'UNKNOWN';
 

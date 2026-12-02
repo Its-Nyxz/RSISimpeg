@@ -54,11 +54,14 @@ class DataKaryawan extends Component
         //     ->toArray();
         $roles = [1, 2, 14, 12];
         $unit_id = Auth::user()->unit_id;
+        $canViewAllUnits = Auth::user()->hasAnyRole($roles)
+            || Auth::user()->hasAnyRole(['Wadir', 'Direktur'])
+            || in_array(Auth::user()->jabatan_id, [1, 2]);
 
 
         return User::with(['kategorijabatan', 'unitKerja', 'roles', 'jenis'])
             ->where('id', '>', '1') // Eager load jabatan dan unitKerja
-            ->when(!Auth::user()->hasAnyRole($roles), function ($query) use ($unit_id) {
+            ->when(!$canViewAllUnits, function ($query) use ($unit_id) {
                 $unitIds = UnitKerja::where('id', $unit_id)
                     ->orWhere('parent_id', $unit_id)
                     ->pluck('id')
@@ -66,7 +69,7 @@ class DataKaryawan extends Component
 
                 $query->whereIn('unit_id', $unitIds);
             })
-            ->when($this->search, function ($query) use ($roles, $unit_id) {
+            ->when($this->search, function ($query) use ($canViewAllUnits, $unit_id) {
                 $query->where(function ($q) {
                     $q->where('name', 'like', '%' . $this->search . '%')
                         ->orWhere('no_ktp', 'like', '%' . $this->search . '%')
@@ -79,7 +82,7 @@ class DataKaryawan extends Component
                         });
                 });
 
-                if (!Auth::user()->hasAnyRole($roles)) {
+                if (!$canViewAllUnits) {
                     $unitIds = UnitKerja::where('id', $unit_id)
                         ->orWhere('parent_id', $unit_id)
                         ->pluck('id')

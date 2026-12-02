@@ -2,13 +2,13 @@
     <thead>
         {{-- Header Judul --}}
         <tr>
-            <th colspan="{{ 18 + $masterPotongans->count() }}"
+            <th colspan="{{ 23 + $masterPotongans->count() }}"
                 style="text-align: center; font-weight: bold; font-size: 14pt;">
                 DAFTAR URUTAN GAJI KARYAWAN
             </th>
         </tr>
         <tr>
-            <th colspan="{{ 18 + $masterPotongans->count() }}"
+            <th colspan="{{ 23 + $masterPotongans->count() }}"
                 style="text-align: center; font-weight: bold; font-size: 11pt;">
                 Periode: {{ \Carbon\Carbon::createFromDate($tahun, $bulan, 1)->translatedFormat('F Y') }}
             </th>
@@ -34,7 +34,7 @@
                 style="background-color: #1f4e78; color: #ffffff; font-weight: bold; border: 2px solid #000000; text-align: center;">
                 TUNJANGAN TETAP</th>
 
-            <th colspan="12"
+            <th colspan="14"
                 style="background-color: #375623; color: #ffffff; font-weight: bold; border: 2px solid #000000; text-align: center;">
                 TUNJANGAN TIDAK TETAP</th>
 
@@ -96,6 +96,12 @@
                 style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 KPI</th>
             <th
+                style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
+                % Hari Aktif</th>
+            <th
+                style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
+                Potongan Tukin</th>
+            <th
                 style="background-color: #e2efda; color: #000000; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 Tukin Diterima</th>
 
@@ -140,6 +146,8 @@
                 <td style="border: 1px solid #000000; text-align: right;">{{ $user->nom_pendapatan_rs ?? 0 }}</td>
                 <td style="border: 1px solid #000000; text-align: center;">{{ $user->prosentase_tukin }}</td>
                 <td style="border: 1px solid #000000; text-align: center;">{{ $user->KPI }}</td>
+                <td style="border: 1px solid #000000; text-align: center;">{{ $user->prosentase_hari_aktif }}</td>
+                <td style="border: 1px solid #000000; text-align: right;">{{ $user->potongan_tukin ?? 0 }}</td>
                 <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda;">
                     {{ $user->nom_tukin_diterima ?? 0 }}</td>
 

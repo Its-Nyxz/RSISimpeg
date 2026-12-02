@@ -245,12 +245,13 @@ Route::middleware('auth')->group(function () {
         ->name('userprofile.upload');
 
 
-    // Download dokumen milik user yang sedang login
+    // Download dokumen milik user yang sedang login atau role dengan izin upload kelengkapan karyawan
     Route::get('/userprofile/download/{id}', function ($id) {
+        $file = SourceFile::findOrFail($id);
 
-        $file = SourceFile::where('id', $id)
-            ->where('user_id', Auth::id())
-            ->firstOrFail();
+        if ($file->user_id !== Auth::id() && !Auth::user()->can('upload-kelengkapan-karyawan')) {
+            abort(403, 'Anda tidak memiliki hak akses untuk mengunduh dokumen ini.');
+        }
 
         $filePath = storage_path('app/public/' . $file->path);
 

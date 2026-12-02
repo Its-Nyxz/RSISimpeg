@@ -208,7 +208,17 @@
             <td class="val center-val">{{ number_format($slip->bruto?->KPI ?? 0, 1, ',', '.') }}%</td>
         </tr>
         <tr>
-            <td class="label indent">12 Tukin Diterima</td>
+            <td class="label indent">12 Prosentase Hari Aktif</td>
+            <td class="rp"></td>
+            <td class="val center-val">{{ number_format($slip->bruto?->prosentase_hari_aktif ?? 100, 1, ',', '.') }}%</td>
+        </tr>
+        <tr>
+            <td class="label indent">13 Potongan Tukin</td>
+            <td class="rp">Rp</td>
+            <td class="val">{{ number_format($slip->bruto?->potongan_tukin ?? 0, 0, ',', '.') }}</td>
+        </tr>
+        <tr>
+            <td class="label indent">14 Tukin Diterima</td>
             <td class="rp">Rp</td>
             <td class="val">{{ number_format($slip->bruto?->nom_tukin_diterima ?? 0, 0, ',', '.') }}</td>
         </tr>
