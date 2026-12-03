@@ -418,6 +418,11 @@ class PengajuanForm extends Component
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
                 'bukti_cuti' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            ], [
+                'bukti_cuti.required' => 'Bukti cuti wajib diunggah.',
+                'bukti_cuti.file' => 'Bukti cuti harus berupa file.',
+                'bukti_cuti.mimes' => 'Format bukti cuti harus JPG, JPEG, PNG, atau PDF.',
+                'bukti_cuti.max' => 'Ukuran bukti cuti maksimal 2 MB.',
             ]);
 
             $user = $this->userid

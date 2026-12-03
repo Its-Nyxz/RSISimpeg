@@ -286,8 +286,8 @@ class DataCuti extends Component
 
         if ($this->tanggalSelesaiFilter) {
             $query->where('tanggal_selesai', '<=', $this->tanggalSelesaiFilter)
-                ->whereMonth('tanggal_selesai', '=', $this->bulan)
-                ->whereYear('tanggal_selesai', '=', $this->tahun);
+                ->whereMonth('tanggal_mulai', '=', $this->bulan)
+                ->whereYear('tanggal_mulai', '=', $this->tahun);
         }
 
         if ($this->tanggalMulaiFilter && $this->tanggalSelesaiFilter) {
@@ -408,7 +408,44 @@ class DataCuti extends Component
             ];
         }
 
-        // 2. Cek Cuti Tahunan (dengan sistem kasbon tahun depan jika kurang/habis)
+        // 2. Cek Cuti Tahunan
+        // Karyawan dengan masa kerja di bawah 12 bulan mengambil seluruh cuti
+        // dari saldo tahun depan, tanpa mengurangi saldo tahun berjalan.
+        $belum12Bulan = false;
+
+        if (! empty($targetUser->tmt)) {
+            $tanggalMasuk = Carbon::parse($targetUser->tmt);
+            $belum12Bulan = $tanggalMasuk->copy()->addMonths(12)->isFuture();
+        }
+
+        if ($belum12Bulan) {
+            $jatahTahunDepan = MasterJatahCuti::where('tahun', $tahunDepan)->value('jumlah_cuti') ?? 12;
+
+            $userCutiTahunDepan = SisaCutiTahunan::firstOrCreate(
+                ['user_id' => $cuti->user_id, 'tahun' => $tahunDepan],
+                ['sisa_cuti' => $jatahTahunDepan]
+            );
+
+            if ($userCutiTahunDepan->sisa_cuti >= $cuti->jumlah_hari) {
+                $userCutiTahunDepan->decrement('sisa_cuti', $cuti->jumlah_hari);
+
+                return [
+                    'success' => true,
+                    'pesan' => " ({$cuti->jumlah_hari} hari diambil dari kuota cuti tahun depan {$tahunDepan})",
+                    'kasbon' => true,
+                    'hari_kasbon' => $cuti->jumlah_hari,
+                    'tahun_depan' => $tahunDepan,
+                ];
+            }
+
+            return [
+                'success' => false,
+                'message' => "Jatah Cuti Tahunan tahun depan ({$tahunDepan}) tidak cukup untuk pengajuan ini.",
+            ];
+        }
+
+        // Karyawan dengan masa kerja minimal 12 bulan tetap menggunakan
+        // mekanisme saldo tahun berjalan dan kasbon tahun depan seperti sebelumnya.
         $jatahTahunIni = MasterJatahCuti::where('tahun', $tahunCuti)->value('jumlah_cuti') ?? 12;
         $userCuti = SisaCutiTahunan::firstOrCreate(
             ['user_id' => $cuti->user_id, 'tahun' => $tahunCuti],
@@ -541,9 +578,7 @@ class DataCuti extends Component
             strtolower($cuti->jenisCuti->nama_cuti) == 'cuti tahunan'
         ) {
 
-            // dd($targetUser->jenis_id != 1);
             if ($targetUser->jenis_id != 1 || empty($targetUser->jenis_id)) {
-                // (Logika pengecekan TMT karyawan kontrak tetap sama seperti sebelumnya)
                 if (empty($targetUser->jenis_id) && empty($targetUser->tmt_masuk) && empty($targetUser->tmt)) {
                     return redirect()->route('approvalcuti.index')
                         ->with('error', 'Data jenis Karyawan & TMT belum terisi');
@@ -559,19 +594,6 @@ class DataCuti extends Component
                 if (empty($targetUser->tmt)) {
                     return redirect()->route('approvalcuti.index')
                         ->with('error', 'Data TMT belum terisi');
-                }
-
-                $now = now('Asia/Jakarta');
-                $tmt = Carbon::parse($targetUser->tmt, 'Asia/Jakarta');
-                $targetTanggal = $tmt->copy()->addMonths(12);
-
-                if ($targetUser->jenis_id === 3) {
-                    if (! $now->greaterThanOrEqualTo($targetTanggal)) {
-                        $sisaBulan = ceil($now->floatDiffInMonths($targetTanggal));
-
-                        return redirect()->route('approvalcuti.index')
-                            ->with('error', "Maaf, karyawan kontrak baru bisa cuti setelah 12 bulan. Sisa masa tunggu: $sisaBulan bulan lagi.");
-                    }
                 }
             }
 
