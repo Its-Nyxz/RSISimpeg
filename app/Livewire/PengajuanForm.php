@@ -104,8 +104,9 @@ class PengajuanForm extends Component
     }
 
     /**
-     * Menentukan apakah jenis cuti yang dipilih wajib melampirkan foto.
-     * Cuti tahunan, melahirkan, keguguran, dan pernikahan TIDAK wajib foto.
+     * Menentukan apakah jenis cuti yang dipilih perlu melampirkan foto.
+     * Cuti tahunan, melahirkan, keguguran, dan pernikahan TIDAK perlu foto
+     * (input foto disembunyikan di form).
      * Dicocokkan lewat nama jenis cuti (tidak peka huruf besar/kecil).
      */
     public function perluFotoCuti(): bool
@@ -126,9 +127,10 @@ class PengajuanForm extends Component
     }
 
     /**
-     * Menentukan apakah jenis izin yang dipilih wajib melampirkan foto.
+     * Menentukan apakah jenis izin yang dipilih perlu melampirkan foto.
      * Izin pernikahan, anak/suami/istri opname, anggota keluarga meninggal,
-     * istri karyawan melahirkan/persalinan, dan menghitankan anak TIDAK wajib foto.
+     * istri karyawan melahirkan/persalinan, dan menghitankan anak TIDAK perlu foto
+     * (input foto disembunyikan di form).
      * Dicocokkan lewat nama jenis izin (tidak peka huruf besar/kecil).
      */
     public function perluFotoIzin(): bool
@@ -401,7 +403,7 @@ class PengajuanForm extends Component
 
         if ($this->tipe === 'cuti') {
             // Foto wajib hanya untuk jenis cuti di luar tahunan, melahirkan,
-            // keguguran, dan pernikahan
+            // keguguran, dan pernikahan (empat jenis itu tidak perlu foto)
             $perluFoto = $this->perluFotoCuti();
 
             $this->validate([

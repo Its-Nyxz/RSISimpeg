@@ -102,7 +102,7 @@
                 @enderror
             </div>
 
-            {{-- Foto surat izin: tidak ditampilkan untuk izin pernikahan, opname, keluarga meninggal, istri melahirkan, dan menghitankan anak --}}
+            {{-- Foto surat izin: tidak ditampilkan untuk izin pernikahan, opname, keluarga meninggal, istri melahirkan/persalinan, dan menghitankan anak --}}
             @if ($this->perluFotoIzin())
             <!-- Foto Surat Izin -->
             <div class="form-group mb-4" x-data="{ previewOpen: false }">
