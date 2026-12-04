@@ -103,6 +103,68 @@ class PengajuanForm extends Component
         return $user->masa_kerja >= 12;
     }
 
+    /**
+     * Menentukan apakah jenis cuti yang dipilih perlu melampirkan foto.
+     * Cuti tahunan, melahirkan, keguguran, dan pernikahan TIDAK perlu foto
+     * (input foto disembunyikan di form).
+     * Dicocokkan lewat nama jenis cuti (tidak peka huruf besar/kecil).
+     */
+    public function perluFotoCuti(): bool
+    {
+        $nama = strtolower(
+            JenisCuti::find($this->jenis_cuti_id)?->nama_cuti ?? ''
+        );
+
+        $tanpaFoto = ['tahunan', 'melahirkan', 'keguguran', 'pernikahan', 'menikah'];
+
+        foreach ($tanpaFoto as $kata) {
+            if (str_contains($nama, $kata)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Menentukan apakah jenis izin yang dipilih perlu melampirkan foto.
+     * Izin pernikahan, anak/suami/istri opname, anggota keluarga meninggal,
+     * istri karyawan melahirkan/persalinan, dan menghitankan anak TIDAK perlu foto
+     * (input foto disembunyikan di form).
+     * Dicocokkan lewat nama jenis izin (tidak peka huruf besar/kecil).
+     */
+    public function perluFotoIzin(): bool
+    {
+        $nama = strtolower(
+            JenisIzin::find($this->jenis_izins_id)?->nama_izin ?? ''
+        );
+
+        $tanpaFoto = [
+            'pernikahan', 'menikah',
+            'opname', 'rawat inap',
+            'meninggal',
+            'melahirkan', 'persalinan', 'bersalin',
+            'khitan', 'sunat', 'menghitankan',
+        ];
+
+        foreach ($tanpaFoto as $kata) {
+            if (str_contains($nama, $kata)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Jenis izin yang tidak perlu foto: buang foto yang sempat dipilih
+    public function updatedJenisIzinsId()
+    {
+        if (! $this->perluFotoIzin()) {
+            $this->bukti_izin = null;
+            $this->resetErrorBag('bukti_izin');
+        }
+    }
+
     // Jika jenis cuti dipilih, ambil durasi default dan hitung tanggal selesai
     public function updatedJenisCutiId()
     {
@@ -117,6 +179,12 @@ class PengajuanForm extends Component
                 $this->durasi_default = $cuti->durasi_default;
                 $this->hitungTanggalSelesai();
             }
+        }
+
+        // Jenis cuti yang tidak perlu foto: buang foto yang sempat dipilih
+        if (! $this->perluFotoCuti()) {
+            $this->bukti_cuti = null;
+            $this->resetErrorBag('bukti_cuti');
         }
     }
 
@@ -409,6 +477,10 @@ class PengajuanForm extends Component
         )->get();
 
         if ($this->tipe === 'cuti') {
+            // Foto wajib hanya untuk jenis cuti di luar tahunan, melahirkan,
+            // keguguran, dan pernikahan (empat jenis itu tidak perlu foto)
+            $perluFoto = $this->perluFotoCuti();
+
             $this->validate([
                 'jenis_cuti_id' => 'required|exists:jenis_cutis,id',
                 'kategori_cuti' => 'required|in:tahunan,tambahan',
@@ -417,7 +489,11 @@ class PengajuanForm extends Component
                     : 'required|date|after_or_equal:today',
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
-                'bukti_cuti' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+                'bukti_cuti' => $perluFoto
+                    ? 'required|file|mimes:jpg,jpeg,png,pdf|max:2048'
+                    : 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            ], [
+                'bukti_cuti.required' => 'Foto surat cuti wajib dilampirkan untuk jenis cuti ini.',
             ]);
 
             $user = $this->userid
@@ -581,10 +657,10 @@ class PengajuanForm extends Component
                 $statusCuti = 4;
             }
 
-            // Simpan lampiran cuti jika diunggah
+            // Simpan lampiran cuti hanya jika jenis cuti memerlukan foto
             $buktiCuti = null;
 
-            if ($this->bukti_cuti instanceof TemporaryUploadedFile) {
+            if ($perluFoto && $this->bukti_cuti instanceof TemporaryUploadedFile) {
                 $fileName = $this->bukti_cuti->store(
                     'photos/bukti-cuti',
                     'public'
@@ -666,13 +742,20 @@ class PengajuanForm extends Component
 
             return redirect()->route('pengajuan.index', 'cuti');
         } elseif ($this->tipe === 'ijin') {
+            // Foto wajib hanya untuk jenis izin di luar daftar tanpa foto
+            $perluFotoIzin = $this->perluFotoIzin();
+
             // Validasi pengajuan izin
             $this->validate([
                 'jenis_izins_id' => 'required|exists:jenis_izins,id',
                 'tanggal_mulai' => 'required|date',
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
-                'bukti_izin' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+                'bukti_izin' => $perluFotoIzin
+                    ? 'required|file|mimes:jpg,jpeg,png,pdf|max:2048'
+                    : 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            ], [
+                'bukti_izin.required' => 'Foto surat izin wajib dilampirkan untuk jenis izin ini.',
             ]);
 
             $jumlah_hari = (
@@ -683,7 +766,7 @@ class PengajuanForm extends Component
             // Simpan file hanya jika berupa TemporaryUploadedFile
             $buktiIzin = null;
 
-            if ($this->bukti_izin instanceof TemporaryUploadedFile) {
+            if ($perluFotoIzin && $this->bukti_izin instanceof TemporaryUploadedFile) {
                 $fileName = $this->bukti_izin->store(
                     'photos/bukti-izin',
                     'public'
@@ -808,6 +891,7 @@ class PengajuanForm extends Component
             'keterangan',
             'shift_id',
             'bukti_cuti',
+            'bukti_izin',
         ]);
     }
 
