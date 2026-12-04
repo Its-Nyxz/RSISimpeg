@@ -51,7 +51,7 @@ class UploadUserProfile extends Component
     public function mount($user_id = null)
     {
         $this->jenisFiles = JenisFile::all();
-        $this->canUploadOthers = Auth::user()->can('upload-kelengkapan-karyawan');
+        $this->canUploadOthers = Auth::user()->canUploadKelengkapanKaryawan();
 
         $requestedUserId = $user_id ?: request()->query('user_id');
         if ($this->canUploadOthers && $requestedUserId) {

@@ -112,12 +112,12 @@
                         </div>
                         <div class="flex justify-between">
                             <strong>Hari Aktif</strong>
-                            <span>{{ number_format($selectedSlip->bruto?->prosentase_hari_aktif ?? 100, 1, ',', '.') }}%</span>
+                            <span>{{ $selectedSlip->bruto?->hari_aktif_label ?? '100,0%' }}</span>
                         </div>
-                        @if (($selectedSlip->bruto?->potongan_tukin ?? 0) > 0)
+                        @if (($selectedSlip->bruto?->potongan_tukin_persen ?? 0) > 0 || ($selectedSlip->bruto?->potongan_tukin ?? 0) > 0)
                             <div class="flex justify-between text-red-600">
                                 <strong>Potongan Tukin</strong>
-                                <span>- Rp {{ number_format($selectedSlip->bruto?->potongan_tukin ?? 0, 0, ',', '.') }}</span>
+                                <span>{{ $selectedSlip->bruto?->potongan_tukin_label }}</span>
                             </div>
                         @endif
                     </div>

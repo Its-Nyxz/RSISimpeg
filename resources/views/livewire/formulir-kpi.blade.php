@@ -176,8 +176,18 @@
                             <th class="px-3 py-3 w-40 min-w-[140px] border-r border-success-300 text-left">Perspektif</th>
                             <th class="px-3 py-3 w-44 min-w-[150px] border-r border-success-300 text-left">Sasaran Kinerja</th>
                             <th class="px-3 py-3 border-r border-success-300 text-left min-w-[260px]">Parameter Key Performance Indicator</th>
-                            <th class="px-2.5 py-3 w-28 min-w-[95px] border-r border-success-300">Bobot KPI</th>
-                            <th class="px-2.5 py-3 w-28 min-w-[95px] border-r border-success-300">Target</th>
+                            <th class="px-2.5 py-3 w-28 min-w-[95px] border-r border-success-300">
+                                Bobot KPI
+                                @if (!$canEditTargetBobot)
+                                    <i class="fa-solid fa-lock text-xs ml-1 opacity-75" title="Dikunci (hanya Super Admin / Kepegawaian)"></i>
+                                @endif
+                            </th>
+                            <th class="px-2.5 py-3 w-28 min-w-[95px] border-r border-success-300">
+                                Target
+                                @if (!$canEditTargetBobot)
+                                    <i class="fa-solid fa-lock text-xs ml-1 opacity-75" title="Dikunci (hanya Super Admin / Kepegawaian)"></i>
+                                @endif
+                            </th>
                             <th class="px-2.5 py-3 w-28 min-w-[95px] border-r border-success-300">Realisasi</th>
                             <th class="px-3 py-3 w-32 min-w-[120px] border-r border-success-300 bg-success-200 text-success-950 font-black text-sm">Skor</th>
                             <th class="px-3 py-3 w-52 min-w-[190px] border-r border-success-300 text-left">Formula / Keterangan</th>
@@ -215,14 +225,26 @@
 
                                 {{-- Bobot KPI --}}
                                 <td class="px-2 py-2.5 border-r border-success-200 text-center">
-                                    <input type="number" step="any" wire:model.live.debounce.300ms="items.{{ $index }}.bobot"
-                                        class="w-full text-sm py-2 px-2 text-center font-bold rounded-lg border-gray-300 focus:ring focus:ring-success-200 focus:border-success-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @if ($canEditTargetBobot)
+                                        <input type="number" step="any" wire:model.live.debounce.300ms="items.{{ $index }}.bobot"
+                                            class="w-full text-sm py-2 px-2 text-center font-bold rounded-lg border-gray-300 focus:ring focus:ring-success-200 focus:border-success-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @else
+                                        <input type="number" step="any" value="{{ $item['bobot'] ?? 0 }}" readonly disabled tabindex="-1"
+                                            title="Bobot KPI dikunci (hanya dapat diubah oleh Super Admin / Kepegawaian)"
+                                            class="w-full text-sm py-2 px-2 text-center font-bold rounded-lg border border-gray-200 bg-gray-100 text-gray-700 cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @endif
                                 </td>
 
                                 {{-- Target --}}
                                 <td class="px-2 py-2.5 border-r border-success-200 text-center">
-                                    <input type="number" step="any" wire:model.live.debounce.300ms="items.{{ $index }}.target"
-                                        class="w-full text-sm py-2 px-2 text-center rounded-lg border-gray-300 focus:ring focus:ring-success-200 focus:border-success-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @if ($canEditTargetBobot)
+                                        <input type="number" step="any" wire:model.live.debounce.300ms="items.{{ $index }}.target"
+                                            class="w-full text-sm py-2 px-2 text-center rounded-lg border-gray-300 focus:ring focus:ring-success-200 focus:border-success-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @else
+                                        <input type="number" step="any" value="{{ $item['target'] ?? 0 }}" readonly disabled tabindex="-1"
+                                            title="Target dikunci (hanya dapat diubah oleh Super Admin / Kepegawaian)"
+                                            class="w-full text-sm py-2 px-2 text-center font-semibold rounded-lg border border-gray-200 bg-gray-100 text-gray-700 cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none">
+                                    @endif
                                 </td>
 
                                 {{-- Realisasi --}}

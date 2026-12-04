@@ -105,7 +105,7 @@
         </x-card>
     </div>
 
-    @if (Auth::user()->hasAnyRole([1, 2, 14, 12]) || Auth::user()->can('upload-kelengkapan-karyawan'))
+    @if (Auth::user()->hasAnyRole([1, 2, 14, 12]) || Auth::user()->canUploadKelengkapanKaryawan())
         <div class="mt-6">
             <x-card :title="'Data Users'">
                 <div class="mb-4">
@@ -266,7 +266,7 @@
                                     <span class="w-2 h-2 rounded-full flex-shrink-0 {{ $item['type'] === 'dokumen' ? 'bg-amber-500' : 'bg-rose-500' }}"></span>
                                     <span class="font-semibold text-gray-800 break-words">{{ $item['label'] }}</span>
                                 </div>
-                                @if ($item['type'] === 'dokumen' && auth()->user()->can('upload-kelengkapan-karyawan') && $selectedUserForModal)
+                                @if ($item['type'] === 'dokumen' && auth()->user()->canUploadKelengkapanKaryawan() && $selectedUserForModal)
                                     <a href="{{ route('userprofile.upload', ['user_id' => $selectedUserForModal->id]) }}" 
                                        class="text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider flex-shrink-0 bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-300 transition inline-flex items-center gap-1">
                                         <span>Upload Berkas</span>
@@ -289,7 +289,7 @@
 
                 {{-- Footer Modal --}}
                 <div class="bg-gray-50 px-5 py-3 border-t border-gray-200 flex items-center justify-between gap-2 flex-shrink-0">
-                    @if(auth()->user()->can('upload-kelengkapan-karyawan') && $selectedUserForModal)
+                    @if(auth()->user()->canUploadKelengkapanKaryawan() && $selectedUserForModal)
                         <a href="{{ route('userprofile.upload', ['user_id' => $selectedUserForModal->id]) }}" 
                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition">
                             <i class="fa-solid fa-cloud-arrow-up"></i>

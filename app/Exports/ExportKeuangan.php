@@ -73,10 +73,10 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             'P' => '0.0000%',
             // KPI dengan titik desimal (1 digit)
             'Q' => '0.0%',
-            // % Hari Aktif
-            'R' => '0.0%',
-            // Potongan Tukin
-            'S' => $idrFormat,
+            // Hari Aktif (misal 24/30)
+            'R' => '@',
+            // Potongan Tukin (%)
+            'S' => '0.0%',
             // Tukin Diterima
             'T' => $idrFormat,
             // Total Bruto
@@ -193,7 +193,9 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
         // })->values();
         $masterPotongans = MasterPotongan::aktifTerurut()->get();
 
-        $users->each(function ($user) use ($masterPotongans) {
+        $daysInMonth = Carbon::createFromDate($this->tahun, $this->bulan, 1)->daysInMonth;
+
+        $users->each(function ($user) use ($masterPotongans, $daysInMonth) {
             $bruto = $user->gajiBruto->first();
 
             // Ambil semua nilai tunjangan dari model langsung
@@ -213,8 +215,13 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             $user->nom_pendapatan_rs = $bruto?->nom_pendapatan_rs ?? 0;
             $user->prosentase_tukin = $bruto?->prosentase_tukin ? (($bruto->prosentase_tukin > 1) ? $bruto->prosentase_tukin / 100 : $bruto->prosentase_tukin) : 0;
             $user->KPI = $bruto?->KPI ? (($bruto->KPI > 1) ? $bruto->KPI / 100 : $bruto->KPI) : 0;
-            $user->prosentase_hari_aktif = $bruto ? (($bruto->prosentase_hari_aktif > 1) ? $bruto->prosentase_hari_aktif / 100 : $bruto->prosentase_hari_aktif) : 1;
-            $user->potongan_tukin = $bruto?->potongan_tukin ?? 0;
+            if ($bruto && $bruto->hari_aktif !== null && $bruto->jumlah_hari_bulan) {
+                $hariFmt = rtrim(rtrim(number_format((float) $bruto->hari_aktif, 2, '.', ''), '0'), '.');
+                $user->hari_aktif_display = "{$hariFmt}/{$bruto->jumlah_hari_bulan}";
+            } else {
+                $user->hari_aktif_display = "{$daysInMonth}/{$daysInMonth}";
+            }
+            $user->potongan_tukin_persen = $bruto ? (($bruto->potongan_tukin_persen ?? 0) / 100) : 0;
             $user->nom_tukin_diterima = $bruto?->nom_tukin_diterima ?? 0;
 
             $user->total_bruto = $bruto?->total_bruto ?? 0;

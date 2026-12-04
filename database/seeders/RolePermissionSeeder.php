@@ -89,7 +89,7 @@ class RolePermissionSeeder extends Seeder
         // Aturan permission berdasarkan role
         $rolePermissions = [
             'Super Admin' => Permission::all(),
-            'Administrator' => Permission::all(),
+            'Administrator' => Permission::where('name', '!=', 'upload-kelengkapan-karyawan')->get(),
 
             'Kepala Seksi Kepegawaian' => Permission::where(
                 'name',
@@ -127,6 +127,7 @@ class RolePermissionSeeder extends Seeder
                 'override-lokasi',
                 'view-poin-peran',
                 'view-poin-penilaian',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Staf Keuangan' => Permission::whereNotIn('name', [
@@ -147,6 +148,7 @@ class RolePermissionSeeder extends Seeder
                 'resign-kerja',
                 'jatah-cuti',
                 'penyesuaian',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Staf' => Permission::whereIn('name', [
@@ -160,6 +162,7 @@ class RolePermissionSeeder extends Seeder
                 'master-data',
                 'create-data-karyawan',
                 'resign-kerja',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Kepala Ruang' => Permission::whereNotIn('name', [
@@ -168,6 +171,7 @@ class RolePermissionSeeder extends Seeder
                 'master-data',
                 'create-data-karyawan',
                 'resign-kerja',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Kepala Unit' => Permission::whereNotIn('name', [
@@ -176,6 +180,7 @@ class RolePermissionSeeder extends Seeder
                 'master-data',
                 'create-data-karyawan',
                 'resign-kerja',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Kepala Seksi' => Permission::whereNotIn('name', [
@@ -184,6 +189,7 @@ class RolePermissionSeeder extends Seeder
                 'master-data',
                 'create-data-karyawan',
                 'resign-kerja',
+                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Manager' => Permission::whereIn('name', [
@@ -194,7 +200,6 @@ class RolePermissionSeeder extends Seeder
                 'approval-izin',
                 'approval-tukar-jadwal',
                 'view-kepegawaian',
-                'upload-kelengkapan-karyawan',
             ])->get(),
 
             'Wadir' => Permission::whereIn('name', [
@@ -205,7 +210,6 @@ class RolePermissionSeeder extends Seeder
                 'approval-izin',
                 'approval-tukar-jadwal',
                 'view-kepegawaian',
-                'upload-kelengkapan-karyawan',
             ])->get(),
         ];
 

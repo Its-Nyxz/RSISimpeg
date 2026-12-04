@@ -51,11 +51,23 @@ class FormulirKpi extends Component
     public $tunjanganDiterima = 0;
     public $status = 'draft';
     public $catatan;
+    public $canEditTargetBobot = false;
+
+    private function userCanEditTargetBobot(): bool
+    {
+        $authUser = Auth::user();
+        if (! $authUser) {
+            return false;
+        }
+
+        return $authUser->hasRole('Super Admin') || $authUser->isKepegawaian();
+    }
 
     public function mount($userId, $kpiId = null)
     {
         $this->userId = $userId;
         $this->kpiId = $kpiId;
+        $this->canEditTargetBobot = $this->userCanEditTargetBobot();
 
         $targetUser = User::with(['kategorijabatan', 'jabatan.kategorijabatan', 'unitKerja', 'historyGapok', 'roles'])->findOrFail($userId);
 
@@ -83,7 +95,7 @@ class FormulirKpi extends Component
 
             $this->periodeBulan = $kpi->periode_bulan;
             $this->periodeTahun = $kpi->periode_tahun;
-            $this->tanggalPenilaian = $kpi->tanggal_penilaian ? $kpi->tanggal_penilaian->format('Y-m-d') : date('Y-m-d');
+            $this->tanggalPenilaian = $kpi->tanggal_penilaian ? \Carbon\Carbon::parse($kpi->tanggal_penilaian)->format('Y-m-d') : date('Y-m-d');
 
             $this->anggaranTunjangan = $kpi->anggaran_tunjangan;
             $this->status = $kpi->status;
@@ -137,7 +149,13 @@ class FormulirKpi extends Component
             }
 
             // Inisialisasi default parameter KPI (sesuai template Excel pembimbing)
-            $this->items = $this->getDefaultItems();
+            $this->items = collect($this->getDefaultItems())
+                ->map(function ($item, $idx) {
+                    $item['default_index'] = $idx;
+
+                    return $item;
+                })
+                ->toArray();
         }
 
         $this->calculateTotals();
@@ -312,6 +330,7 @@ class FormulirKpi extends Component
 
     public function updatedItems()
     {
+        $this->enforceLockedTargetBobot();
         $this->calculateTotals();
     }
 
@@ -320,8 +339,40 @@ class FormulirKpi extends Component
         $this->calculateTotals();
     }
 
+    private function enforceLockedTargetBobot(): void
+    {
+        $this->canEditTargetBobot = $this->userCanEditTargetBobot();
+
+        if ($this->canEditTargetBobot) {
+            return;
+        }
+
+        if ($this->kpiId) {
+            $existingItems = KpiItem::where('kpi_id', $this->kpiId)->get()->keyBy('id');
+            foreach ($this->items as $idx => $item) {
+                $existing = isset($item['id']) ? $existingItems->get($item['id']) : null;
+                $this->items[$idx]['bobot'] = $existing ? (float) $existing->bobot : 0;
+                $this->items[$idx]['target'] = $existing ? (float) $existing->target : 0;
+            }
+        } else {
+            $defaults = $this->getDefaultItems();
+            foreach ($this->items as $idx => $item) {
+                $defIdx = $item['default_index'] ?? null;
+                if ($defIdx !== null && isset($defaults[$defIdx])) {
+                    $this->items[$idx]['bobot'] = (float) $defaults[$defIdx]['bobot'];
+                    $this->items[$idx]['target'] = (float) $defaults[$defIdx]['target'];
+                } else {
+                    $this->items[$idx]['bobot'] = 0;
+                    $this->items[$idx]['target'] = 0;
+                }
+            }
+        }
+    }
+
     public function calculateTotals()
     {
+        $this->enforceLockedTargetBobot();
+
         $bobotSum = 0;
         $skorSum = 0;
 
