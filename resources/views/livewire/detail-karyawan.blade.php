@@ -867,7 +867,16 @@
 
                 {{-- Kolom Riwayat Dokumen --}}
                 <div class="w-full">
-                    <div class="text-lg font-semibold mb-2">Riwayat Dokumen</div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                        <div class="text-lg font-semibold text-gray-900">Riwayat Dokumen</div>
+                        @if(auth()->id() == $user->id || auth()->user()->canUploadKelengkapanKaryawan())
+                            <a href="{{ route('userprofile.upload', ['user_id' => $user->id]) }}" 
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-success-600 hover:bg-success-700 text-white rounded-lg text-xs font-semibold shadow-xs transition w-fit">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <span>Upload Dokumen Karyawan</span>
+                            </a>
+                        @endif
+                    </div>
                     <div class="relative overflow-x-auto max-w-full shadow-md sm:rounded-lg">
                         <div class="max-h-96 overflow-y-auto">
                             <table class="w-full text-xs sm:text-sm text-center text-gray-700">

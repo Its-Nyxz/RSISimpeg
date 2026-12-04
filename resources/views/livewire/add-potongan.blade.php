@@ -109,17 +109,30 @@
                         <span>Rp {{ number_format($gajiBruto->nom_lembur ?? 0, 0, ',', '.') }}</span>
                     </div>
 
-                    <div class="flex justify-between bg-gray-50 p-2 rounded mt-2">
-                        <div>
-                            <strong>Tunjangan Kinerja Diterima</strong>
-                            <div class="text-xs text-gray-500">
-                                Level: {{ $gajiBruto->level_jabatan ?? '-' }} |
-                                Tukin: {{ number_format($gajiBruto->prosentase_tukin ?? 0, 2, ',', '.') }}% |
-                                KPI: {{ number_format($gajiBruto->KPI ?? 0, 1, ',', '.') }}%
+                    <div class="bg-gray-50 p-2.5 rounded-lg border border-gray-200 mt-2 space-y-1.5">
+                        <div class="flex justify-between items-center">
+                            <div>
+                                <strong class="text-gray-900">Tunjangan Kinerja Diterima</strong>
+                                <div class="text-xs text-gray-500">
+                                    Level: {{ $gajiBruto->level_jabatan ?? '-' }} |
+                                    Tukin: {{ number_format($gajiBruto->prosentase_tukin ?? 0, 2, ',', '.') }}% |
+                                    KPI: {{ number_format($gajiBruto->KPI ?? 0, 1, ',', '.') }}% |
+                                    Hari Aktif: {{ $gajiBruto->hari_aktif_label }}
+                                </div>
                             </div>
+                            <span class="font-bold text-gray-900">Rp
+                                {{ number_format($gajiBruto->nom_tukin_diterima ?? 0, 0, ',', '.') }}</span>
                         </div>
-                        <span class="font-bold">Rp
-                            {{ number_format($gajiBruto->nom_tukin_diterima ?? 0, 0, ',', '.') }}</span>
+                        <div class="flex justify-between items-center text-xs text-gray-600 pt-1 border-t border-gray-200">
+                            <span>Pendapatan RS (Dasar Tukin):</span>
+                            <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->nom_pendapatan_rs ?? 0, 0, ',', '.') }}</span>
+                        </div>
+                        @if(($gajiBruto->potongan_tukin_persen ?? 0) > 0 || ($gajiBruto->potongan_tukin ?? 0) > 0)
+                        <div class="flex justify-between items-center text-xs text-red-600">
+                            <span>Potongan Tukin:</span>
+                            <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>
+                        </div>
+                        @endif
                     </div>
                 </div>
             </div>

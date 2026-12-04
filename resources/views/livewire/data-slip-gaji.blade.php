@@ -110,6 +110,16 @@
                             <strong>KPI</strong>
                             <span>{{ number_format($selectedSlip->bruto?->KPI ?? 0, 1, ',', '.') }}%</span>
                         </div>
+                        <div class="flex justify-between">
+                            <strong>Hari Aktif</strong>
+                            <span>{{ $selectedSlip->bruto?->hari_aktif_label ?? '100,0%' }}</span>
+                        </div>
+                        @if (($selectedSlip->bruto?->potongan_tukin_persen ?? 0) > 0 || ($selectedSlip->bruto?->potongan_tukin ?? 0) > 0)
+                            <div class="flex justify-between text-red-600">
+                                <strong>Potongan Tukin</strong>
+                                <span>{{ $selectedSlip->bruto?->potongan_tukin_label }}</span>
+                            </div>
+                        @endif
                     </div>
                     <div class="flex justify-between">
                         <strong>Tukin Diterima</strong>

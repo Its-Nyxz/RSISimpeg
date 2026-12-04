@@ -188,6 +188,16 @@ class User extends Authenticatable
     {
         return $this->belongsTo(UnitKerja::class, 'unit_id');
     }
+
+    public function atasanCuti()
+    {
+        return $this->belongsTo(User::class, 'atasan_cuti_id');
+    }
+
+    public function bawahanCuti()
+    {
+        return $this->hasMany(User::class, 'atasan_cuti_id');
+    }
     public function absen()
     {
         return $this->hasMany(Absen::class, 'user_id');
@@ -354,6 +364,18 @@ class User extends Authenticatable
         }
 
         return false;
+    }
+
+    /**
+     * Memeriksa apakah user berhak membantu mengunggah / mengunduh berkas kelengkapan karyawan lain.
+     * Hanya berlaku untuk Super Admin dan tim Kepegawaian (ADM KEPEGAWAIAN / role kepeg),
+     * atau role yang secara eksplisit memiliki permission upload-kelengkapan-karyawan.
+     */
+    public function canUploadKelengkapanKaryawan(): bool
+    {
+        return $this->hasRole('Super Admin')
+            || $this->isKepegawaian()
+            || $this->can('upload-kelengkapan-karyawan');
     }
 
     /**

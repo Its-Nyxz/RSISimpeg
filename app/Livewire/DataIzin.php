@@ -75,11 +75,8 @@ class DataIzin extends Component
             return $query->orderByDesc('id')->paginate(10);
         }
 
-        $hasChild = \App\Models\UnitKerja::where('parent_id', $user->unit_id)->exists();
-        $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
-        
-        return $query->whereHas('user', function ($q) use ($unitIds) {
-            $q->whereIn('unit_id', $unitIds);
+        return $query->whereHas('user', function ($q) use ($user) {
+            $this->applyUnitAndHierarchyScope($q, $user);
         })->orderByDesc('id')->paginate(10);
 
         // if ($user->unit_id == $unitKepegawaianId) {
@@ -116,6 +113,26 @@ class DataIzin extends Component
             $unitIds = array_merge($unitIds, $this->getAllChildUnitIds($childId));
         }
         return $unitIds;
+    }
+
+    private function applyUnitAndHierarchyScope($userQuery, $user): void
+    {
+        $hasChild = \App\Models\UnitKerja::where('parent_id', $user->unit_id)->exists();
+        $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
+        $isDirektur = $user->hasRole('Direktur') || $user->jabatan_id == 1;
+        $isWadir = $user->hasRole('Wadir') || $user->jabatan_id == 2;
+
+        $userQuery->where(function ($q) use ($unitIds, $isDirektur, $isWadir) {
+            $q->whereIn('unit_id', $unitIds);
+
+            if ($isDirektur) {
+                $q->orWhereIn('jabatan_id', [2, 3])
+                    ->orWhereHas('roles', fn($r) => $r->whereIn('name', ['Wadir', 'Manager']));
+            } elseif ($isWadir) {
+                $q->orWhere('jabatan_id', 3)
+                    ->orWhereHas('roles', fn($r) => $r->where('name', 'Manager'));
+            }
+        });
     }
 
     public function updatedSelectedUserAktif() { $this->resetPage('usersPage'); }
@@ -186,9 +203,7 @@ class DataIzin extends Component
         $query = $this->applyFiltersToUserQuery($query);
 
         if (!$this->isKepegawaian) {
-            $hasChild = \App\Models\UnitKerja::where('parent_id', $user->unit_id)->exists();
-            $unitIds = $hasChild ? $this->getAllChildUnitIds($user->unit_id) : [$user->unit_id];
-            $query->whereIn('unit_id', $unitIds);
+            $this->applyUnitAndHierarchyScope($query, $user);
         }
 
         return $query->orderBy('name', 'asc')->paginate(5, ['*'], 'usersPage');

@@ -206,7 +206,17 @@
             <td class="val center-val">{{ number_format($gajiBruto->KPI ?? 0, 1, ',', '.') }}%</td>
         </tr>
         <tr>
-            <td class="label indent">12 Tukin Diterima</td>
+            <td class="label indent">12 Hari Aktif</td>
+            <td class="rp"></td>
+            <td class="val center-val">{{ $gajiBruto->hari_aktif_label ?? '100,0%' }}</td>
+        </tr>
+        <tr>
+            <td class="label indent">13 Potongan Tukin</td>
+            <td class="rp"></td>
+            <td class="val center-val">{{ $gajiBruto->potongan_tukin_label ?? '0,0%' }}</td>
+        </tr>
+        <tr>
+            <td class="label indent">14 Tukin Diterima</td>
             <td class="rp">Rp</td>
             <td class="val">{{ number_format($gajiBruto->nom_tukin_diterima ?? 0, 0, ',', '.') }}</td>
         </tr>

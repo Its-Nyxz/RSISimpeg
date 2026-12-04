@@ -1,13 +1,13 @@
 <table>
     <thead>
         <tr>
-            <th colspan="{{ 18 + $masterPotongans->count() }}"
+            <th colspan="{{ 20 + $masterPotongans->count() }}"
                 style="text-align: center; font-weight: bold; font-size: 14pt;">
                 DAFTAR URUTAN GAJI KARYAWAN
             </th>
         </tr>
         <tr>
-            <th colspan="{{ 18 + $masterPotongans->count() }}"
+            <th colspan="{{ 20 + $masterPotongans->count() }}"
                 style="text-align: center; font-weight: bold; font-size: 11pt;">
                 Periode: {{ $bulan }} / {{ $tahun }}
             </th>
@@ -32,7 +32,7 @@
                 style="background-color: #1f4e78; color: #ffffff; font-weight: bold; border: 2px solid #000000; text-align: center;">
                 TUNJANGAN TETAP</th>
 
-            <th colspan="12"
+            <th colspan="14"
                 style="background-color: #375623; color: #ffffff; font-weight: bold; border: 2px solid #000000; text-align: center;">
                 TUNJANGAN TIDAK TETAP</th>
 
@@ -85,6 +85,12 @@
             <th
                 style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 KPI</th>
+            <th
+                style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
+                Hari Aktif ({{ $daysInMonth ?? 30 }} Hari)</th>
+            <th
+                style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
+                Potongan Tukin (%)</th>
             <th
                 style="background-color: #e2efda; color: #000000; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 Tukin Diterima</th>
@@ -142,18 +148,20 @@
                     {{ $user->KPI ?? 0 }}
                 </td>
 
-                {{-- <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda; font-weight: bold;">
-                    {{ $user->nom_tukin_diterima }}
-                </td> --}}
+                <td style="border: 1px solid #000000; text-align: center;">
+                    {{ $user->hari_aktif ?? ($daysInMonth ?? 30) }}
+                </td>
+
+                <td style="border: 1px solid #000000; text-align: center;">
+                    {{ $user->potongan_tukin_persen ?? 0 }}
+                </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda; font-weight: bold;">
-                    {{-- =(N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}) --}}
-                    =SUM(N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }})
+                    =ROUND(MAX(0, (N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}*(Q{{ $currentRow }}/{{ $daysInMonth ?? 30 }})*(1-R{{ $currentRow }}))), 0)
                 </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #fff2cc; font-weight: bold;">
-                    {{-- =SUM(E{{ $currentRow }}:M{{ $currentRow }},R{{ $currentRow }}) --}}
-                    =SUM(D{{ $currentRow }}:L{{ $currentRow }},Q{{ $currentRow }})
+                    =SUM(D{{ $currentRow }}:L{{ $currentRow }},S{{ $currentRow }})
                 </td>
 
                 @foreach ($masterPotongans as $potongan)

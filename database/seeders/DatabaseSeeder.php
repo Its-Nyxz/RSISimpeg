@@ -142,6 +142,7 @@ class DatabaseSeeder extends Seeder
             RolePermissionSeeder::class,
             MasterCutiIzinPermissionSeeder::class,
             SinkronCutiPermissionSeeder::class,
+            UploadKelengkapanKaryawanPermissionSeeder::class,
             HolidaysSeeder::class,
             JenisCutiSeeder::class,
             StatusCutiSeeder::class,
