@@ -11,4 +11,27 @@ class JenisIzin extends Model
 
     protected $table = "jenis_izins";
     protected $guarded = ['id'];
+
+public function perluFoto(): bool
+{
+    $nama = strtolower($this->nama_izin ?? '');
+
+    $tanpaFoto = [
+        'pernikahan', 'menikah',
+        'opname', 'rawat inap',
+        'meninggal',
+        'melahirkan', 'persalinan', 'bersalin',
+        'khitan', 'sunat', 'menghitankan',
+    ];
+
+    foreach ($tanpaFoto as $kata) {
+        if (str_contains($nama, $kata)) {
+            return false;
+        }
+    }
+
+    return true;
 }
+}
+
+

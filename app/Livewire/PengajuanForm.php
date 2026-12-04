@@ -133,28 +133,10 @@ class PengajuanForm extends Component
      * (input foto disembunyikan di form).
      * Dicocokkan lewat nama jenis izin (tidak peka huruf besar/kecil).
      */
-    public function perluFotoIzin(): bool
-    {
-        $nama = strtolower(
-            JenisIzin::find($this->jenis_izins_id)?->nama_izin ?? ''
-        );
-
-        $tanpaFoto = [
-            'pernikahan', 'menikah',
-            'opname', 'rawat inap',
-            'meninggal',
-            'melahirkan', 'persalinan', 'bersalin',
-            'khitan', 'sunat', 'menghitankan',
-        ];
-
-        foreach ($tanpaFoto as $kata) {
-            if (str_contains($nama, $kata)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
+public function perluFotoIzin(): bool
+{
+    return JenisIzin::find($this->jenis_izins_id)?->perluFoto() ?? true;
+}
 
     // Jenis izin yang tidak perlu foto: buang foto yang sempat dipilih
     public function updatedJenisIzinsId()

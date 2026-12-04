@@ -65,7 +65,7 @@
                                             class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg flex items-center gap-2">
                                             <i class="fa-solid fa-image"></i> Lihat Gambar
                                         </a>
-                                    @else
+                                    @elseif ($izin->jenisIzin?->perluFoto() ?? true)
                                         <span class="text-red-600 font-semibold text-sm">
                                             Surat izin belum diunggah
                                         </span>
@@ -370,8 +370,10 @@
                                             @if ($iz->bukti_izin)
                                                 <img src="{{ asset('storage/photos/bukti-izin/' . $iz->bukti_izin) }}" alt="Bukti Izin" class="max-w-[100px] h-auto rounded-lg border border-gray-300">
                                                 <a href="{{ asset('storage/photos/bukti-izin/' . $iz->bukti_izin) }}" target="_blank" class="text-success-600 hover:text-success-900 font-semibold">Lihat</a>
-                                            @else
+                                            @elseif ($iz->jenisIzin?->perluFoto() ?? true)
                                                 tidak ditemukan
+                                            @else
+                                                -
                                             @endif
                                         </div>
                                     </td>
