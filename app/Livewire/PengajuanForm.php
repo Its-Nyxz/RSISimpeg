@@ -115,7 +115,7 @@ class PengajuanForm extends Component
             JenisCuti::find($this->jenis_cuti_id)?->nama_cuti ?? ''
         );
 
-        $tanpaFoto = ['tahunan', 'melahirkan', 'keguguran', 'pernikahan', 'menikah'];
+        $tanpaFoto = ['tahunan'];
 
         foreach ($tanpaFoto as $kata) {
             if (str_contains($nama, $kata)) {
@@ -133,28 +133,10 @@ class PengajuanForm extends Component
      * (input foto disembunyikan di form).
      * Dicocokkan lewat nama jenis izin (tidak peka huruf besar/kecil).
      */
-    public function perluFotoIzin(): bool
-    {
-        $nama = strtolower(
-            JenisIzin::find($this->jenis_izins_id)?->nama_izin ?? ''
-        );
-
-        $tanpaFoto = [
-            'pernikahan', 'menikah',
-            'opname', 'rawat inap',
-            'meninggal',
-            'melahirkan', 'persalinan', 'bersalin',
-            'khitan', 'sunat', 'menghitankan',
-        ];
-
-        foreach ($tanpaFoto as $kata) {
-            if (str_contains($nama, $kata)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
+public function perluFotoIzin(): bool
+{
+    return JenisIzin::find($this->jenis_izins_id)?->perluFoto() ?? true;
+}
 
     // Jenis izin yang tidak perlu foto: buang foto yang sempat dipilih
     public function updatedJenisIzinsId()
@@ -230,89 +212,23 @@ class PengajuanForm extends Component
         }
     }
 
-    private function findKepalaOrWadirFallback($user)
-    {
-        $nextUser = User::where('unit_id', $user->unit_id)
-            ->whereHas('roles', fn ($q) => $q->where('name', 'LIKE', '%Kepala%'))
-            ->first();
-
-        if (! $nextUser && optional($user->unitkerja)->parent_id) {
-            $nextUser = User::where('unit_id', $user->unitkerja->parent_id)
-                ->whereHas('roles', fn ($q) => $q->where('name', 'LIKE', '%Kepala%'))
-                ->first();
-        }
-
-        if (! $nextUser && ($user->jabatan_id == 3 || $user->hasRole('Manager'))) {
-            $nextUser = User::where('jabatan_id', 2)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Wadir'))
-                ->first();
-        }
-
-        return $nextUser;
-    }
-
-    private function resolveHighestRoleName($targetUser): string
-    {
-        $priority = [
-            'Super Admin',
-            'Direktur',
-            'Wadir',
-            'Manager',
-            'Kepala Seksi Kepegawaian',
-            'Kepala Seksi Keuangan',
-            'Kepala Seksi',
-            'Kepala Unit',
-            'Kepala Instalasi',
-            'Kepala Ruang',
-            'Kepala Sub Unit',
-            'Penanggung Jawab',
-            'Koordinator',
-            'Staf Kepegawaian',
-            'Staf Keuangan',
-            'Staf',
-        ];
-
-        $userRoles = $targetUser->roles->pluck('name')->toArray();
-        foreach ($priority as $role) {
-            if (in_array($role, $userRoles)) {
-                return $role;
-            }
-        }
-
-        return $userRoles[0] ?? 'Staf';
-    }
-
     private function findNextApproversWithSkip($targetUser)
     {
-        // Atasan langsung khusus untuk cuti (lintas unit)
-        if (! empty($targetUser->atasan_cuti_id)) {
-            $customApprover = User::find($targetUser->atasan_cuti_id);
-            if ($customApprover) {
-                return collect([$customApprover]);
-            }
-        }
-
-        $targetUserRole = $this->resolveHighestRoleName($targetUser);
+        $targetUserRole = $targetUser->roles->first()->name ?? 'Staf';
         $unitId = $targetUser->unit_id;
         $parentUnitId = optional($targetUser->unitkerja)->parent_id;
 
         // Khusus Manager: langsung ke Wadir dan Direktur
-        if ($targetUser->jabatan_id == 3 || $targetUser->hasRole('Manager')) {
-            $wadir = User::where('jabatan_id', 2)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Wadir'))
-                ->get();
-            $direktur = User::where('jabatan_id', 1)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Direktur'))
-                ->get();
+        if ($targetUser->jabatan_id == 3) {
+            $wadir = User::where('jabatan_id', 2)->get();
+            $direktur = User::where('jabatan_id', 1)->get();
 
-            return $wadir->merge($direktur)->unique('id');
+            return $wadir->merge($direktur);
         }
 
         // Khusus Wadir: langsung ke Direktur
-        if ($targetUser->jabatan_id == 2 || $targetUser->hasRole('Wadir')) {
-            return User::where('jabatan_id', 1)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Direktur'))
-                ->get();
+        if ($targetUser->jabatan_id == 2) {
+            return User::where('jabatan_id', 1)->get();
         }
 
         // Kepala Seksi Kepegawaian dan Keuangan ke Manager
@@ -429,15 +345,6 @@ class PengajuanForm extends Component
                         break;
                     }
                 }
-            }
-
-            if ($users->isEmpty() && $parentUnitId && in_array($role, ['Kepala Instalasi', 'Kepala Unit'])) {
-                $users = User::where('unit_id', $parentUnitId)
-                    ->whereHas(
-                        'roles',
-                        fn ($q) => $q->where('name', $role)
-                    )
-                    ->get();
             }
 
             if ($users->isNotEmpty()) {
@@ -791,7 +698,12 @@ class PengajuanForm extends Component
             // Ambil jenis izin
             $jenis_izin = JenisIzin::find($this->jenis_izins_id);
 
-            $nextUser = $this->findKepalaOrWadirFallback($user);
+            $nextUser = User::where('unit_id', $user->unit_id)
+                ->whereHas(
+                    'roles',
+                    fn ($q) => $q->where('name', 'LIKE', '%Kepala%')
+                )
+                ->first();
 
             $message = 'Pengajuan Izin '.auth()->user()->name.
                 ' mulai <span class="font-bold">'.$this->tanggal_mulai.
@@ -839,7 +751,12 @@ class PengajuanForm extends Component
                 ->first();
 
             // Cari kepala unit
-            $nextUser = $this->findKepalaOrWadirFallback($user);
+            $nextUser = User::where('unit_id', $user->unit_id)
+                ->whereHas(
+                    'roles',
+                    fn ($q) => $q->where('name', 'LIKE', '%Kepala%')
+                )
+                ->first();
 
             $message = 'Pengajuan Tukar Jadwal atau Shift '.
                 auth()->user()->name.
