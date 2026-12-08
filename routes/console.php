@@ -1,3 +1,4 @@
+
 <?php
 
 // use Illuminate\Foundation\Inspiring;
@@ -9,4 +10,12 @@ use Illuminate\Support\Facades\Schedule;
 //     $this->comment(Inspiring::quote());
 // })->purpose('Display an inspiring quote')->hourly();
 
+// Pengingat masa berlaku sertifikat
 Schedule::command('certificates:check-expiry')->daily();
+
+// Notifikasi keterlambatan dan belum melakukan absensi
+Schedule::command('attendance:check-notifications')
+    ->everyFiveMinutes()
+    ->timezone('Asia/Jakarta')
+    ->name('pengingat-absensi-terlambat')
+    ->withoutOverlapping();
