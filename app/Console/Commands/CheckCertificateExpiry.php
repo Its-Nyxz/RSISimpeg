@@ -17,7 +17,7 @@ class CheckCertificateExpiry extends Command
         $daftarPeringatan = [
             ['jenis' => 'sip', 'hari' => 14],
             ['jenis' => 'str', 'hari' => 14],
-            ['jenis' => 'pelatihan', 'hari' => 7],
+            ['jenis' => 'pelatihan', 'hari' => 14],
         ];
 
         foreach ($daftarPeringatan as $peringatan) {

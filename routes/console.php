@@ -11,7 +11,11 @@ use Illuminate\Support\Facades\Schedule;
 // })->purpose('Display an inspiring quote')->hourly();
 
 // Pengingat masa berlaku sertifikat
-Schedule::command('certificates:check-expiry')->daily();
+Schedule::command('certificates:check-expiry')
+    ->daily()
+    ->timezone('Asia/Jakarta')
+    ->name('pengingat-masa-berlaku-sertifikat')
+    ->withoutOverlapping();
 
 // Notifikasi keterlambatan dan belum melakukan absensi
 Schedule::command('attendance:check-notifications')
