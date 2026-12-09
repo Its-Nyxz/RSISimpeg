@@ -14,4 +14,9 @@ class JenisCuti extends Model
     protected $guarded = [
         'id',
     ];
+
+    public function perluFoto(): bool
+{
+    return strtolower(trim($this->nama_cuti ?? '')) !== 'cuti tahunan';
+}
 }

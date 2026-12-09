@@ -26,7 +26,6 @@ return new class extends Migration
             'approval-izin',
             'approval-tukar-jadwal',
             'view-kepegawaian',
-            'upload-kelengkapan-karyawan',
         ])->get();
         $wadirRole->syncPermissions($wadirPermissions);
 

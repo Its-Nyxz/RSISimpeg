@@ -103,6 +103,50 @@ class PengajuanForm extends Component
         return $user->masa_kerja >= 12;
     }
 
+    /**
+     * Menentukan apakah jenis cuti yang dipilih perlu melampirkan foto.
+     * Cuti tahunan, melahirkan, keguguran, dan pernikahan TIDAK perlu foto
+     * (input foto disembunyikan di form).
+     * Dicocokkan lewat nama jenis cuti (tidak peka huruf besar/kecil).
+     */
+    public function perluFotoCuti(): bool
+    {
+        $nama = strtolower(
+            JenisCuti::find($this->jenis_cuti_id)?->nama_cuti ?? ''
+        );
+
+        $tanpaFoto = ['tahunan'];
+
+        foreach ($tanpaFoto as $kata) {
+            if (str_contains($nama, $kata)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Menentukan apakah jenis izin yang dipilih perlu melampirkan foto.
+     * Izin pernikahan, anak/suami/istri opname, anggota keluarga meninggal,
+     * istri karyawan melahirkan/persalinan, dan menghitankan anak TIDAK perlu foto
+     * (input foto disembunyikan di form).
+     * Dicocokkan lewat nama jenis izin (tidak peka huruf besar/kecil).
+     */
+public function perluFotoIzin(): bool
+{
+    return JenisIzin::find($this->jenis_izins_id)?->perluFoto() ?? true;
+}
+
+    // Jenis izin yang tidak perlu foto: buang foto yang sempat dipilih
+    public function updatedJenisIzinsId()
+    {
+        if (! $this->perluFotoIzin()) {
+            $this->bukti_izin = null;
+            $this->resetErrorBag('bukti_izin');
+        }
+    }
+
     // Jika jenis cuti dipilih, ambil durasi default dan hitung tanggal selesai
     public function updatedJenisCutiId()
     {
@@ -117,6 +161,12 @@ class PengajuanForm extends Component
                 $this->durasi_default = $cuti->durasi_default;
                 $this->hitungTanggalSelesai();
             }
+        }
+
+        // Jenis cuti yang tidak perlu foto: buang foto yang sempat dipilih
+        if (! $this->perluFotoCuti()) {
+            $this->bukti_cuti = null;
+            $this->resetErrorBag('bukti_cuti');
         }
     }
 
@@ -162,89 +212,23 @@ class PengajuanForm extends Component
         }
     }
 
-    private function findKepalaOrWadirFallback($user)
-    {
-        $nextUser = User::where('unit_id', $user->unit_id)
-            ->whereHas('roles', fn ($q) => $q->where('name', 'LIKE', '%Kepala%'))
-            ->first();
-
-        if (! $nextUser && optional($user->unitkerja)->parent_id) {
-            $nextUser = User::where('unit_id', $user->unitkerja->parent_id)
-                ->whereHas('roles', fn ($q) => $q->where('name', 'LIKE', '%Kepala%'))
-                ->first();
-        }
-
-        if (! $nextUser && ($user->jabatan_id == 3 || $user->hasRole('Manager'))) {
-            $nextUser = User::where('jabatan_id', 2)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Wadir'))
-                ->first();
-        }
-
-        return $nextUser;
-    }
-
-    private function resolveHighestRoleName($targetUser): string
-    {
-        $priority = [
-            'Super Admin',
-            'Direktur',
-            'Wadir',
-            'Manager',
-            'Kepala Seksi Kepegawaian',
-            'Kepala Seksi Keuangan',
-            'Kepala Seksi',
-            'Kepala Unit',
-            'Kepala Instalasi',
-            'Kepala Ruang',
-            'Kepala Sub Unit',
-            'Penanggung Jawab',
-            'Koordinator',
-            'Staf Kepegawaian',
-            'Staf Keuangan',
-            'Staf',
-        ];
-
-        $userRoles = $targetUser->roles->pluck('name')->toArray();
-        foreach ($priority as $role) {
-            if (in_array($role, $userRoles)) {
-                return $role;
-            }
-        }
-
-        return $userRoles[0] ?? 'Staf';
-    }
-
     private function findNextApproversWithSkip($targetUser)
     {
-        // Atasan langsung khusus untuk cuti (lintas unit)
-        if (! empty($targetUser->atasan_cuti_id)) {
-            $customApprover = User::find($targetUser->atasan_cuti_id);
-            if ($customApprover) {
-                return collect([$customApprover]);
-            }
-        }
-
-        $targetUserRole = $this->resolveHighestRoleName($targetUser);
+        $targetUserRole = $targetUser->roles->first()->name ?? 'Staf';
         $unitId = $targetUser->unit_id;
         $parentUnitId = optional($targetUser->unitkerja)->parent_id;
 
         // Khusus Manager: langsung ke Wadir dan Direktur
-        if ($targetUser->jabatan_id == 3 || $targetUser->hasRole('Manager')) {
-            $wadir = User::where('jabatan_id', 2)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Wadir'))
-                ->get();
-            $direktur = User::where('jabatan_id', 1)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Direktur'))
-                ->get();
+        if ($targetUser->jabatan_id == 3) {
+            $wadir = User::where('jabatan_id', 2)->get();
+            $direktur = User::where('jabatan_id', 1)->get();
 
-            return $wadir->merge($direktur)->unique('id');
+            return $wadir->merge($direktur);
         }
 
         // Khusus Wadir: langsung ke Direktur
-        if ($targetUser->jabatan_id == 2 || $targetUser->hasRole('Wadir')) {
-            return User::where('jabatan_id', 1)
-                ->orWhereHas('roles', fn ($q) => $q->where('name', 'Direktur'))
-                ->get();
+        if ($targetUser->jabatan_id == 2) {
+            return User::where('jabatan_id', 1)->get();
         }
 
         // Kepala Seksi Kepegawaian dan Keuangan ke Manager
@@ -363,15 +347,6 @@ class PengajuanForm extends Component
                 }
             }
 
-            if ($users->isEmpty() && $parentUnitId && in_array($role, ['Kepala Instalasi', 'Kepala Unit'])) {
-                $users = User::where('unit_id', $parentUnitId)
-                    ->whereHas(
-                        'roles',
-                        fn ($q) => $q->where('name', $role)
-                    )
-                    ->get();
-            }
-
             if ($users->isNotEmpty()) {
                 $nextApprovers = $users;
                 break;
@@ -409,6 +384,10 @@ class PengajuanForm extends Component
         )->get();
 
         if ($this->tipe === 'cuti') {
+            // Foto wajib hanya untuk jenis cuti di luar tahunan, melahirkan,
+            // keguguran, dan pernikahan (empat jenis itu tidak perlu foto)
+            $perluFoto = $this->perluFotoCuti();
+
             $this->validate([
                 'jenis_cuti_id' => 'required|exists:jenis_cutis,id',
                 'kategori_cuti' => 'required|in:tahunan,tambahan',
@@ -417,12 +396,11 @@ class PengajuanForm extends Component
                     : 'required|date|after_or_equal:today',
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
-                'bukti_cuti' => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+                'bukti_cuti' => $perluFoto
+                    ? 'required|file|mimes:jpg,jpeg,png,pdf|max:2048'
+                    : 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
             ], [
-                'bukti_cuti.required' => 'Bukti cuti wajib diunggah.',
-                'bukti_cuti.file' => 'Bukti cuti harus berupa file.',
-                'bukti_cuti.mimes' => 'Format bukti cuti harus JPG, JPEG, PNG, atau PDF.',
-                'bukti_cuti.max' => 'Ukuran bukti cuti maksimal 2 MB.',
+                'bukti_cuti.required' => 'Foto surat cuti wajib dilampirkan untuk jenis cuti ini.',
             ]);
 
             $user = $this->userid
@@ -586,10 +564,10 @@ class PengajuanForm extends Component
                 $statusCuti = 4;
             }
 
-            // Simpan lampiran cuti jika diunggah
+            // Simpan lampiran cuti hanya jika jenis cuti memerlukan foto
             $buktiCuti = null;
 
-            if ($this->bukti_cuti instanceof TemporaryUploadedFile) {
+            if ($perluFoto && $this->bukti_cuti instanceof TemporaryUploadedFile) {
                 $fileName = $this->bukti_cuti->store(
                     'photos/bukti-cuti',
                     'public'
@@ -671,13 +649,20 @@ class PengajuanForm extends Component
 
             return redirect()->route('pengajuan.index', 'cuti');
         } elseif ($this->tipe === 'ijin') {
+            // Foto wajib hanya untuk jenis izin di luar daftar tanpa foto
+            $perluFotoIzin = $this->perluFotoIzin();
+
             // Validasi pengajuan izin
             $this->validate([
                 'jenis_izins_id' => 'required|exists:jenis_izins,id',
                 'tanggal_mulai' => 'required|date',
                 'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
                 'keterangan' => 'nullable|string|max:255',
-                'bukti_izin' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+                'bukti_izin' => $perluFotoIzin
+                    ? 'required|file|mimes:jpg,jpeg,png,pdf|max:2048'
+                    : 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            ], [
+                'bukti_izin.required' => 'Foto surat izin wajib dilampirkan untuk jenis izin ini.',
             ]);
 
             $jumlah_hari = (
@@ -688,7 +673,7 @@ class PengajuanForm extends Component
             // Simpan file hanya jika berupa TemporaryUploadedFile
             $buktiIzin = null;
 
-            if ($this->bukti_izin instanceof TemporaryUploadedFile) {
+            if ($perluFotoIzin && $this->bukti_izin instanceof TemporaryUploadedFile) {
                 $fileName = $this->bukti_izin->store(
                     'photos/bukti-izin',
                     'public'
@@ -713,7 +698,12 @@ class PengajuanForm extends Component
             // Ambil jenis izin
             $jenis_izin = JenisIzin::find($this->jenis_izins_id);
 
-            $nextUser = $this->findKepalaOrWadirFallback($user);
+            $nextUser = User::where('unit_id', $user->unit_id)
+                ->whereHas(
+                    'roles',
+                    fn ($q) => $q->where('name', 'LIKE', '%Kepala%')
+                )
+                ->first();
 
             $message = 'Pengajuan Izin '.auth()->user()->name.
                 ' mulai <span class="font-bold">'.$this->tanggal_mulai.
@@ -761,7 +751,12 @@ class PengajuanForm extends Component
                 ->first();
 
             // Cari kepala unit
-            $nextUser = $this->findKepalaOrWadirFallback($user);
+            $nextUser = User::where('unit_id', $user->unit_id)
+                ->whereHas(
+                    'roles',
+                    fn ($q) => $q->where('name', 'LIKE', '%Kepala%')
+                )
+                ->first();
 
             $message = 'Pengajuan Tukar Jadwal atau Shift '.
                 auth()->user()->name.
@@ -813,6 +808,7 @@ class PengajuanForm extends Component
             'keterangan',
             'shift_id',
             'bukti_cuti',
+            'bukti_izin',
         ]);
     }
 

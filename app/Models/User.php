@@ -367,6 +367,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Memeriksa apakah user berhak membantu mengunggah / mengunduh berkas kelengkapan karyawan lain.
+     * Hanya berlaku untuk Super Admin dan tim Kepegawaian (ADM KEPEGAWAIAN / role kepeg),
+     * atau role yang secara eksplisit memiliki permission upload-kelengkapan-karyawan.
+     */
+    public function canUploadKelengkapanKaryawan(): bool
+    {
+        return $this->hasRole('Super Admin')
+            || $this->isKepegawaian()
+            || $this->can('upload-kelengkapan-karyawan');
+    }
+
+    /**
      * Mengambil seluruh user tim Kepegawaian (untuk notifikasi verifikator final atau fallback approver)
      */
     public static function getKepegawaianUsers()

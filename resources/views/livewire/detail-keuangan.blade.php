@@ -171,7 +171,7 @@
                                             Level: {{ $gajiBruto->level_jabatan ?? '-' }} |
                                             Tukin: {{ number_format($gajiBruto->prosentase_tukin ?? 0, 4, ',', '.') }}% |
                                             KPI: {{ number_format($gajiBruto->KPI ?? 0, 1, ',', '.') }}% |
-                                            Hari Aktif: {{ number_format($gajiBruto->prosentase_hari_aktif ?? 100, 1, ',', '.') }}%
+                                            Hari Aktif: {{ $gajiBruto->hari_aktif_label }}
                                         </div>
                                     </div>
                                     <span class="font-bold text-gray-900">Rp
@@ -181,10 +181,10 @@
                                     <span>Pendapatan RS (Dasar Tukin):</span>
                                     <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->nom_pendapatan_rs ?? 0, 0, ',', '.') }}</span>
                                 </div>
-                                @if(($gajiBruto->potongan_tukin ?? 0) > 0)
+                                @if(($gajiBruto->potongan_tukin_persen ?? 0) > 0 || ($gajiBruto->potongan_tukin ?? 0) > 0)
                                 <div class="flex justify-between items-center text-xs text-red-600">
                                     <span>Potongan Tukin:</span>
-                                    <span class="font-semibold text-red-700">- Rp {{ number_format($gajiBruto->potongan_tukin ?? 0, 0, ',', '.') }}</span>
+                                    <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>
                                 </div>
                                 @endif
                             </div>

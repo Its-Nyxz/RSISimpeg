@@ -1,17 +1,5 @@
 <div x-data="{ open: false }" class="relative">
     
-    @if (session()->has('success'))
-        <div class="bg-green-100 text-green-700 p-3 rounded mb-4">
-            {{ session('success') }}
-        </div>
-    @endif
-
-    @if (session()->has('error'))
-        <div class="bg-red-100 text-red-700 p-3 rounded mb-4">
-            {{ session('error') }}
-        </div>
-    @endif
-
     {{-- judul --}}
     <div class="flex justify-between py-2 mb-3">
         {{-- ganti2 judul sesuai route --}}
@@ -34,7 +22,7 @@
                         @if($tanggalMulaiFilter)
                             <button wire:click.stop="$set('tanggalMulaiFilter', '')" class="ml-1 text-gray-400 hover:text-red-500" title="Clear"><i class="fa-solid fa-circle-xmark"></i></button>
                         @endif
-                      </div>
+                    </div>
                     <span class="text-gray-500 font-medium">S/D</span>
                     <div class="relative flex items-center" onclick="this.querySelector('input').showPicker()">
                         <input type="date" wire:model.live="tanggalSelesaiFilter" min="{{ $tanggalMulaiFilter ?: $minDate }}" max="{{ $maxDate }}" class="rounded-lg px-2 py-2 border border-gray-300 focus:ring-2 focus:ring-success-600 w-full sm:w-auto cursor-pointer" title="Sampai Dengan Tanggal">
@@ -155,7 +143,20 @@
                             </td>
                             @can('approval-cuti')
                             <td class="px-6 py-4 text-center">
-                                <div class="flex justify-center gap-2">
+                                                                <div class="flex justify-center gap-2">
+                                    {{-- Bukti cuti --}}
+                                    @if ($cuti->bukti_cuti)
+                                        <a href="{{ asset('storage/photos/bukti-cuti/' . $cuti->bukti_cuti) }}"
+                                            target="_blank"
+                                            class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg flex items-center gap-2">
+                                            <i class="fa-solid fa-image"></i> Lihat Gambar
+                                        </a>
+                                    @elseif ($cuti->jeniscuti?->perluFoto() ?? true)
+                                        <span class="text-red-600 font-semibold text-sm">
+                                            Surat cuti belum diunggah
+                                        </span>
+                                    @endif
+
                                     @if ($cuti->status_cuti_id == 3 || ($isKepegawaian && $cuti->status_cuti_id == 4))
                                         <button onclick="confirmAlert('Setujui cuti?', 'Ya!', () => @this.call('approveCuti', {{ $cuti->id }}, {{ $cuti->user->id }}))"
                                             class="bg-success-600 text-white px-3 py-1 rounded-lg flex items-center gap-2"><i class="fa-solid fa-check"></i> Disetujui</button>
@@ -322,9 +323,9 @@
                                 <th class="px-2 py-3">Status</th>
                                 <th class="px-2 py-3">Lain2</th>
                                 <th class="px-2 py-3">Riwayat Approval</th>
-                                @if (auth()->user()->can('approval-cuti') || auth()->user()->hasRole('Super Admin') || auth()->user()->isKepegawaian())
-                                    <th class="px-2 py-3">Aksi</th>
-                                @endif
+                                @can('approval-cuti')
+                                <th class="px-2 py-3">Aksi</th>
+                                @endcan
                             </tr>
                         </thead>
                         <tbody>
@@ -366,46 +367,24 @@
                                             <span class="text-gray-500 italic">Belum ada riwayat approval.</span>
                                         @endforelse
                                     </td>
-                                    @if (auth()->user()->can('approval-cuti') || auth()->user()->hasRole('Super Admin') || auth()->user()->isKepegawaian())
-                                        <td class="px-2 py-4 text-center">
-                                            <div class="flex justify-center items-center gap-2">
-                                                {{-- Tombol Batalkan yang sudah ada tetap dipertahankan --}}
-                                                @can('approval-cuti')
-                                                    @if ($cuti->status_cuti_id == 1 || $cuti->status_cuti_id == 3 || $cuti->status_cuti_id == 4)
-                                                        <button
-                                                            type="button"
-                                                            onclick="confirmCancelWithReason('Batalkan cuti atas nama {{ addslashes($selectedRiwayatUserName) }}?', 'Ya, Batalkan!', (reason) => @this.call('batalkanCuti', {{ $cuti->id }}, reason))"
-                                                            class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-md inline-flex items-center gap-1 shadow transition"
-                                                            title="Batalkan Cuti">
-                                                            <i class="fa-solid fa-ban"></i> Batalkan
-                                                        </button>
-                                                    @endif
-                                                @endcan
-
-                                                {{-- Hapus hanya untuk Super Admin dan Kepegawaian --}}
-                                                @if (auth()->user()->hasRole('Super Admin') || auth()->user()->isKepegawaian())
-                                                    <button
-                                                        type="button"
-                                                        wire:click="hapusCuti({{ $cuti->id }})"
-                                                        wire:confirm="Yakin ingin menghapus riwayat pengajuan cuti atas nama {{ $selectedRiwayatUserName }}? Pengajuan dan riwayat approval akan dihapus. Cuti yang sudah disetujui harus dibatalkan terlebih dahulu."
-                                                        wire:loading.attr="disabled"
-                                                        wire:target="hapusCuti"
-                                                        class="bg-red-700 hover:bg-red-800 text-white text-xs font-semibold px-2.5 py-1.5 rounded-md inline-flex items-center gap-1 shadow transition">
-                                                        <i class="fa-solid fa-trash"></i> Hapus
-                                                    </button>
-                                                @endif
-                                            </div>
-                                        </td>
-                                    @endif
+                                    @can('approval-cuti')
+                                    <td class="px-2 py-4 text-center">
+                                        @if ($cuti->status_cuti_id == 1 || $cuti->status_cuti_id == 3 || $cuti->status_cuti_id == 4)
+                                            <button 
+                                                type="button"
+                                                onclick="confirmCancelWithReason('Batalkan cuti atas nama {{ addslashes($selectedRiwayatUserName) }}?', 'Ya, Batalkan!', (reason) => @this.call('batalkanCuti', {{ $cuti->id }}, reason))"
+                                                class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-md inline-flex items-center gap-1 shadow transition"
+                                                title="Batalkan Cuti">
+                                                <i class="fa-solid fa-ban"></i> Batalkan
+                                            </button>
+                                        @else
+                                            <span class="text-gray-400 text-xs italic">-</span>
+                                        @endif
+                                    </td>
+                                    @endcan
                                 </tr>
                             @empty
-                                <tr>
-                                    <td colspan="{{ (auth()->user()->can('approval-cuti') || auth()->user()->hasRole('Super Admin') || auth()->user()->isKepegawaian()) ? 9 : 8 }}"
-                                        class="text-center bg-gray-50 px-2 py-6 text-gray-500">
-                                        Tidak ada riwayat cuti untuk
-                                        <span class="font-bold text-blue-700">{{ $selectedRiwayatUserName }}</span>.
-                                    </td>
-                                </tr>
+                                <tr><td colspan="{{ auth()->user()->can('approval-cuti') ? 9 : 8 }}" class="text-center bg-gray-50 px-2 py-6 text-gray-500">Tidak ada riwayat cuti untuk <span class="font-bold text-blue-700">{{ $selectedRiwayatUserName }}</span>.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
