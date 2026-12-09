@@ -13,20 +13,20 @@ class UserNotification extends Notification
 
     public $message;
     public $url;
+    public $metadata;
 
     /**
      * Create a new notification instance.
      */
-    public function __construct($message, $url) // ✅ Terima parameter di constructor
+    public function __construct($message, $url, $metadata = [])
     {
         $this->message = $message;
         $this->url = $url ?? '';
+        $this->metadata = $metadata;
     }
 
     /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
+     * Get the delivery channels.
      */
     public function via(object $notifiable): array
     {
@@ -34,7 +34,7 @@ class UserNotification extends Notification
     }
 
     /**
-     * Get the mail representation of the notification.
+     * Get the mail representation.
      */
     public function toMail(object $notifiable): MailMessage
     {
@@ -45,15 +45,13 @@ class UserNotification extends Notification
     }
 
     /**
-     * Get the array representation of the notification.
-     *
-     * @return array<string, mixed>
+     * Get the array representation.
      */
     public function toArray(object $notifiable): array
     {
-        return [
+        return array_merge([
             'message' => $this->message,
-            'url' => $this->url, // Tautan in-app
-        ];
+            'url' => $this->url,
+        ], $this->metadata);
     }
 }
