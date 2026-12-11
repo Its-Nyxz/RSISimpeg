@@ -189,15 +189,48 @@ class User extends Authenticatable
         return $this->belongsTo(UnitKerja::class, 'unit_id');
     }
 
-    public function atasanCuti()
-    {
-        return $this->belongsTo(User::class, 'atasan_cuti_id');
+   /**
+ * Memeriksa hak khusus untuk persetujuan akhir cuti.
+ */
+public function canApproveFinalCuti(): bool
+{
+    return $this->hasAnyRole([
+        'Super Admin',
+        'Kepala Seksi Kepegawaian',
+        'Staf Kepegawaian',
+    ]);
+}
+
+/**
+ * Memeriksa apakah user berhak mengakses halaman Approval Cuti.
+ */
+public function canAccessApprovalCuti(): bool
+{
+    if ($this->canApproveFinalCuti()) {
+        return true;
     }
 
-    public function bawahanCuti()
-    {
-        return $this->hasMany(User::class, 'atasan_cuti_id');
+    if (!$this->jabatan_id) {
+        return false;
     }
+
+    return \Illuminate\Support\Facades\DB::table('pengaturan_atasan_cutis as pac')
+        ->where('pac.aktif', 1)
+        ->where('pac.approver_jabatan_id', $this->jabatan_id)
+        ->where(function ($query) {
+            $query->whereNull('pac.approver_unit_id')
+                ->orWhere('pac.approver_unit_id', $this->unit_id);
+        })
+        ->whereExists(function ($query) {
+            $query->select(\Illuminate\Support\Facades\DB::raw(1))
+                ->from('detail_pengaturan_atasan_cutis as detail')
+                ->whereColumn(
+                    'detail.pengaturan_atasan_cuti_id',
+                    'pac.id'
+                );
+        })
+        ->exists();
+}
     public function absen()
     {
         return $this->hasMany(Absen::class, 'user_id');
