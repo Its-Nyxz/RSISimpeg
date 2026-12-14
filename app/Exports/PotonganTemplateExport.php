@@ -87,8 +87,8 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
             'P' => '0.0%',
             // Hari Aktif (angka hari, misal 30 atau 24)
             'Q' => '0.##',
-            // Potongan Tukin (%)
-            'R' => '0.0%',
+            // Potongan Tukin (Rp)
+            'R' => $idrFormat,
             // Tukin Diterima
             'S' => $idrFormat,
             // Total Bruto
@@ -264,7 +264,7 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
                 $user->setAttribute('prosentase_tukin', ($gajiBruto->prosentase_tukin / 100));
                 $user->setAttribute('KPI', ($gajiBruto->KPI / 100));
                 $user->setAttribute('hari_aktif', $gajiBruto->hari_aktif !== null ? (float) $gajiBruto->hari_aktif : $daysInMonth);
-                $user->setAttribute('potongan_tukin_persen', (($gajiBruto->potongan_tukin_persen ?? 0) / 100));
+                $user->setAttribute('potongan_tukin', (int) ($gajiBruto->potongan_tukin ?? 0));
                 $user->setAttribute('nom_tukin_diterima', $gajiBruto->nom_tukin_diterima);
                 $user->setAttribute('total_bruto', $gajiBruto->total_bruto);
 
@@ -364,7 +364,7 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
             $user->setAttribute('prosentase_tukin', $prevBruto ? ($prevBruto->prosentase_tukin / 100) : 0);
             $user->setAttribute('KPI', $prevBruto ? ($prevBruto->KPI / 100) : 0);
             $user->setAttribute('hari_aktif', $daysInMonth);
-            $user->setAttribute('potongan_tukin_persen', 0);
+            $user->setAttribute('potongan_tukin', 0);
             $user->setAttribute('nom_tukin_diterima', $prevBruto?->nom_tukin_diterima ?? 0);
             $user->setAttribute('total_bruto', round($total_bruto));
 

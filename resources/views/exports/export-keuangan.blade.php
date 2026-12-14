@@ -100,7 +100,7 @@
                 Hari Aktif</th>
             <th
                 style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
-                Potongan Tukin (%)</th>
+                Potongan Tukin (Rp)</th>
             <th
                 style="background-color: #e2efda; color: #000000; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 Tukin Diterima</th>
@@ -147,7 +147,7 @@
                 <td style="border: 1px solid #000000; text-align: center;">{{ $user->prosentase_tukin }}</td>
                 <td style="border: 1px solid #000000; text-align: center;">{{ $user->KPI }}</td>
                 <td style="border: 1px solid #000000; text-align: center;">{{ $user->hari_aktif_display ?? '-' }}</td>
-                <td style="border: 1px solid #000000; text-align: center;">{{ $user->potongan_tukin_persen ?? 0 }}</td>
+                <td style="border: 1px solid #000000; text-align: right;">{{ $user->potongan_tukin ?? 0 }}</td>
                 <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda;">
                     {{ $user->nom_tukin_diterima ?? 0 }}</td>
 

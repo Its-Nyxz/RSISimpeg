@@ -75,8 +75,8 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             'Q' => '0.0%',
             // Hari Aktif (misal 24/30)
             'R' => '@',
-            // Potongan Tukin (%)
-            'S' => '0.0%',
+            // Potongan Tukin (Rp)
+            'S' => $idrFormat,
             // Tukin Diterima
             'T' => $idrFormat,
             // Total Bruto
@@ -221,7 +221,7 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             } else {
                 $user->hari_aktif_display = "{$daysInMonth}/{$daysInMonth}";
             }
-            $user->potongan_tukin_persen = $bruto ? (($bruto->potongan_tukin_persen ?? 0) / 100) : 0;
+            $user->potongan_tukin = (int) ($bruto?->potongan_tukin ?? 0);
             $user->nom_tukin_diterima = $bruto?->nom_tukin_diterima ?? 0;
 
             $user->total_bruto = $bruto?->total_bruto ?? 0;
