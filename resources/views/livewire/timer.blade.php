@@ -31,17 +31,17 @@
         }
     @endphp
 
-    <div class="p-4 text-left">
+    <div class="p-4 sm:p-5 text-left">
         {{-- Tanggal --}}
-        <p class="text-gray-500">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
+        <p class="text-center text-sm font-medium text-gray-500">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
 
         <div id="mainTimerContainer" wire:ignore.self style="display: {{ $isLemburRunning ? 'none' : 'block' }};">
             {{-- Timer Utama --}}
             <h1 id="timerDisplay"
                 wire:ignore.self
-                class="font-bold text-center 
-                    text-4xl sm:text-6xl lg:text-8xl   {{-- Ukuran lebih kecil di mobile --}}
-                    py-2 sm:py-4 {{ !$isRunning && $timeOutTs ? 'text-gray-600 opacity-50' : '' }}">
+                class="font-bold text-center tracking-wider tabular-nums text-gray-800
+                    text-5xl sm:text-6xl lg:text-7xl
+                    py-2 sm:py-3 {{ !$isRunning && $timeOutTs ? 'text-gray-600 opacity-50' : '' }}">
                 {{-- Display timer utama --}}
                 {{ $initialMainDisplay }}
             </h1>
@@ -74,133 +74,124 @@
 
         {{-- Banner Peringatan Koneksi Offline --}}
         <div id="offlineWarningBanner" wire:ignore
-            class="hidden mt-3 p-3 rounded-lg bg-red-50 border border-red-300 text-red-800 text-xs sm:text-sm flex items-start gap-2">
-            <i class="fa-solid fa-wifi mt-0.5 text-red-600"></i>
-            <div>
-                <p class="font-bold">Koneksi Internet Terputus</p>
-                <p>Periksa sinyal seluler atau WiFi Anda sebelum menekan tombol absen.</p>
-            </div>
+            class="hidden max-w-lg mx-auto mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+            <i class="fa-solid fa-wifi text-red-600 flex-shrink-0"></i>
+            <span><strong>Koneksi Terputus:</strong> Periksa sinyal atau WiFi Anda sebelum menekan tombol absen.</span>
         </div>
 
-        {{-- Panel Status Kesiapan Absen --}}
+        {{-- Panel Status Kesiapan Absen (Compact & Rapi) --}}
         @if (!$timeOut)
-            <div class="mt-3 p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs sm:text-sm space-y-2">
-                <div class="font-semibold text-gray-700 flex items-center justify-between">
-                    <span><i class="fa-solid fa-circle-info mr-1 text-blue-600"></i> Status Kesiapan Presensi</span>
-                    @if (!$isIpWhitelisted && !$isLocalEnv)
+            <div class="max-w-xl mx-auto mt-2 px-3 py-2.5 rounded-xl bg-gray-50/90 border border-gray-200/80 text-xs space-y-2">
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    {{-- Status Jaringan / GPS --}}
+                    @if ($isLocalEnv)
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-indigo-700 bg-indigo-50 border border-indigo-200">
+                            <i class="fa-solid fa-laptop-code"></i>
+                            Mode Local (Bypass Lokasi &amp; HP)
+                        </span>
+                    @elseif ($isIpWhitelisted)
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-green-700 bg-green-50 border border-green-200">
+                            <i class="fa-solid fa-wifi"></i>
+                            WiFi Kantor (Siap Absen)
+                        </span>
+                    @else
+                        <div id="gpsReadinessBox" wire:ignore
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-gray-700 bg-white border border-gray-200">
+                            <i id="gpsReadinessIcon" class="fa-solid fa-location-crosshairs text-blue-600 flex-shrink-0"></i>
+                            <span id="gpsReadinessText">Memeriksa GPS...</span>
+                        </div>
                         <button type="button" onclick="window.cekKesiapanGps && window.cekKesiapanGps(true)"
-                            class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
-                            <i class="fa-solid fa-rotate mr-0.5"></i> Cek Ulang GPS
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition">
+                            <i class="fa-solid fa-rotate"></i> Cek GPS
                         </button>
+                    @endif
+
+                    {{-- Status Waktu Mulai Shift --}}
+                    @if (!$isRunning && !$isLemburRunning && $shiftStartToleranceTimestamp)
+                        @if (now()->timestamp < $shiftStartToleranceTimestamp)
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-amber-800 bg-amber-50 border border-amber-200">
+                                <i class="fa-solid fa-clock"></i>
+                                Mulai pukul {{ $shiftStartToleranceTime }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-green-700 bg-green-50 border border-green-200">
+                                <i class="fa-solid fa-clock"></i>
+                                Jam Shift Dibuka ({{ $shiftStartToleranceTime }})
+                            </span>
+                        @endif
                     @endif
                 </div>
 
-                {{-- Status Jaringan / GPS --}}
-                @if ($isLocalEnv)
-                    <div class="space-y-2">
-                        <div class="flex items-center gap-2 text-indigo-800 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1.5">
-                            <i class="fa-solid fa-laptop-code flex-shrink-0"></i>
-                            <span><strong>Mode Local:</strong> Bypass Lokasi GPS &amp; Perangkat HP aktif (khusus environment <code>local</code>).</span>
-                        </div>
-                        @if (!$isRunning && !$isLemburRunning)
-                            <label class="flex items-center gap-2 text-indigo-900 bg-white border border-indigo-200 rounded px-2.5 py-1.5 cursor-pointer select-none">
-                                <input type="checkbox" wire:model.live="localBypassShiftTime" class="rounded text-indigo-600 focus:ring-indigo-500">
-                                <span>Bypass batas waktu mulai shift (H-30 menit)</span>
-                            </label>
-                        @endif
+                @if ($isLocalEnv && !$isRunning && !$isLemburRunning)
+                    <div class="flex justify-center pt-1 border-t border-gray-200/70">
+                        <label class="inline-flex items-center gap-2 text-indigo-800 cursor-pointer select-none hover:text-indigo-950">
+                            <input type="checkbox" wire:model.live="localBypassShiftTime" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span>Bypass batas waktu mulai shift (H-30 menit)</span>
+                        </label>
                     </div>
-                @elseif ($isIpWhitelisted)
-                    <div class="flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 rounded px-2.5 py-1.5">
-                        <i class="fa-solid fa-circle-check flex-shrink-0"></i>
-                        <span>Terhubung WiFi Kantor (Siap Absen tanpa GPS)</span>
-                    </div>
-                @else
-                    <div id="gpsReadinessBox" wire:ignore
-                        class="flex items-center gap-2 text-gray-700 bg-white border border-gray-200 rounded px-2.5 py-1.5">
-                        <i id="gpsReadinessIcon" class="fa-solid fa-location-crosshairs text-blue-600 flex-shrink-0"></i>
-                        <span id="gpsReadinessText">Memeriksa kesiapan lokasi GPS...</span>
-                    </div>
-                @endif
-
-                {{-- Status Waktu Mulai Shift --}}
-                @if (!$isRunning && !$isLemburRunning && $shiftStartToleranceTimestamp)
-                    @if (now()->timestamp < $shiftStartToleranceTimestamp)
-                        <div class="flex items-center gap-2 text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
-                            <i class="fa-solid fa-clock flex-shrink-0"></i>
-                            <span>Presensi masuk baru dapat dimulai pukul <strong>{{ $shiftStartToleranceTime }}</strong> (30 menit sebelum shift).</span>
-                        </div>
-                    @else
-                        <div class="flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 rounded px-2.5 py-1.5">
-                            <i class="fa-solid fa-clock flex-shrink-0"></i>
-                            <span>Waktu presensi sudah dibuka (mulai pukul {{ $shiftStartToleranceTime }}).</span>
-                        </div>
-                    @endif
                 @endif
             </div>
         @endif
 
         {{-- Banner Error Persisten (tetap terlihat setelah popup ditutup) --}}
         <div id="persistentErrorBanner" wire:ignore
-            class="{{ $lastErrorMessage ? '' : 'hidden' }} mt-3 p-3 rounded-lg bg-red-50 border border-red-300 text-red-800 text-xs sm:text-sm flex items-start justify-between gap-2">
-            <div class="flex items-start gap-2">
-                <i class="fa-solid fa-triangle-exclamation mt-0.5 text-red-600 flex-shrink-0"></i>
-                <div>
-                    <p class="font-bold">Kendala Presensi Terakhir:</p>
-                    <p id="persistentErrorText">{{ $lastErrorMessage }}</p>
-                </div>
+            class="{{ $lastErrorMessage ? '' : 'hidden' }} max-w-xl mx-auto mt-2.5 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-red-600 flex-shrink-0"></i>
+                <span><strong>Kendala:</strong> <span id="persistentErrorText">{{ $lastErrorMessage }}</span></span>
             </div>
             <button type="button" onclick="window.hidePersistentError && window.hidePersistentError()"
-                class="text-red-500 hover:text-red-700 font-bold px-1 leading-none" title="Tutup">
+                class="text-red-500 hover:text-red-700 font-bold px-1.5 text-sm leading-none" title="Tutup">
                 &times;
             </button>
         </div>
 
-        <div class="px-4 py-6 text-center">
-            <div class="flex flex-col items-center space-y-2">
+        <div class="py-5 text-center">
+            <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5">
                 {{-- Tombol Mulai --}}
                 <button id="startButton" wire:click="$set('showStartModal', true)"
                     wire:loading.attr="disabled" wire:target="$set('showStartModal', true)"
-                    class="px-6 py-2 font-bold rounded transition 
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm transition inline-flex items-center justify-center gap-1.5
                 {{ $timeOut ? 'bg-gray-400 cursor-not-allowed' : 'bg-success-600 hover:bg-success-700 text-white' }}"
-                    style="display: {{ $isRunning || $isLemburRunning || $timeOut ? 'none' : 'inline-block' }}" {{ $timeOut ? 'disabled' : '' }}>
-                    <span wire:loading.remove wire:target="$set('showStartModal', true)">Mulai</span>
+                    style="display: {{ $isRunning || $isLemburRunning || $timeOut ? 'none' : 'inline-flex' }}" {{ $timeOut ? 'disabled' : '' }}>
+                    <span wire:loading.remove wire:target="$set('showStartModal', true)"><i class="fa-solid fa-play text-xs mr-1"></i> Mulai</span>
                     <span wire:loading wire:target="$set('showStartModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Selesai --}}
                 <button id="stopButton" wire:click="$set('showStopModal', true)"
                     wire:loading.attr="disabled" wire:target="$set('showStopModal', true)"
-                    class="px-6 py-2 font-bold rounded transition 
-                {{ !$isRunning || $timeOut ? 'bg-gray-600 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700 text-white' }}"
-                    style="display: {{ $isRunning && !$isLemburRunning || $timeOut ? 'inline-block' : 'none' }}"
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm transition inline-flex items-center justify-center gap-1.5
+                {{ !$isRunning || $timeOut ? 'bg-gray-500 cursor-not-allowed text-white opacity-75' : 'bg-red-600 hover:bg-red-700 text-white' }}"
+                    style="display: {{ $isRunning && !$isLemburRunning || $timeOut ? 'inline-flex' : 'none' }}"
                     {{ !$isRunning || $timeOut ? 'disabled' : '' }}>
-                    <span wire:loading.remove wire:target="$set('showStopModal', true)">Selesai</span>
+                    <span wire:loading.remove wire:target="$set('showStopModal', true)"><i class="fa-solid fa-stop text-xs mr-1"></i> Selesai</span>
                     <span wire:loading wire:target="$set('showStopModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
                 {{-- Tombol Dinas Luar --}}
                 <button id="dinasKeluarButton" wire:click="$set('showDinasModal', true)"
                     wire:loading.attr="disabled" wire:target="$set('showDinasModal', true)"
-                    class="px-6 py-2 font-bold rounded bg-blue-600 hover:bg-blue-700 text-white transition"
-                    style="display : {{ !$isLemburRunning && !$isRunning ? 'inline-block' : 'none' }}">
-                    <span wire:loading.remove wire:target="$set('showDinasModal', true)">Dinas Luar</span>
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-blue-600 hover:bg-blue-700 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display : {{ !$isLemburRunning && !$isRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="$set('showDinasModal', true)"><i class="fa-solid fa-briefcase text-xs mr-1"></i> Dinas Luar</span>
                     <span wire:loading wire:target="$set('showDinasModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Mulai Lembur --}}
                 <button wire:click="openLemburModal"
                     wire:loading.attr="disabled" wire:target="openLemburModal"
-                    class="px-6 py-2 font-bold rounded bg-yellow-500 hover:bg-yellow-700 text-white transition"
-                    style="display: {{ !$isLemburRunning && !$isRunning ? 'inline-block' : 'none' }}">
-                    <span wire:loading.remove wire:target="openLemburModal">Mulai Lembur</span>
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-yellow-500 hover:bg-yellow-600 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display: {{ !$isLemburRunning && !$isRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="openLemburModal"><i class="fa-solid fa-clock text-xs mr-1"></i> Mulai Lembur</span>
                     <span wire:loading wire:target="openLemburModal"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Selesai Lembur --}}
                 <button wire:click="stopLemburMandiri"
                     wire:loading.attr="disabled" wire:target="stopLemburMandiri"
-                    class="px-6 py-2 font-bold rounded bg-red-500 hover:bg-red-700 text-white transition"
-                    style="display: {{ $isLemburRunning ? 'inline-block' : 'none' }}">
-                    <span wire:loading.remove wire:target="stopLemburMandiri">Selesai Lembur</span>
+                    class="w-48 sm:w-auto sm:min-w-[140px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-red-500 hover:bg-red-600 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display: {{ $isLemburRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="stopLemburMandiri"><i class="fa-solid fa-stop text-xs mr-1"></i> Selesai Lembur</span>
                     <span wire:loading wire:target="stopLemburMandiri"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses...</span>
                 </button>
             </div>
@@ -518,9 +509,9 @@
                 if (startBtn) startBtn.style.display = 'none';
                 if (dinasBtn) dinasBtn.style.display = 'none';
                 if (stopBtn) {
-                    stopBtn.style.display = 'inline-block';
+                    stopBtn.style.display = 'inline-flex';
                     stopBtn.disabled = false;
-                    stopBtn.classList.remove('bg-gray-600', 'cursor-not-allowed');
+                    stopBtn.classList.remove('bg-gray-500', 'cursor-not-allowed', 'opacity-75');
                     stopBtn.classList.add('bg-red-600', 'hover:bg-red-700', 'text-white');
                 }
             });
@@ -535,7 +526,7 @@
                 const startBtn = document.getElementById('startButton');
                 const stopBtn = document.getElementById('stopButton');
                 if (startBtn) {
-                    startBtn.style.display = 'inline-block';
+                    startBtn.style.display = 'inline-flex';
                     startBtn.disabled = true;
                     startBtn.classList.remove('bg-success-600', 'hover:bg-success-700', 'text-white');
                     startBtn.classList.add('bg-gray-400', 'cursor-not-allowed');
@@ -618,15 +609,21 @@
             document.addEventListener('livewire:navigated', initAttendanceTimers);
         </script>
     @endpush
-    {{-- Rencana Kerja --}}
-    <h3 class="font-bold mt-4">RENCANA KERJA</h3>
-    <p class="font-semibold text-gray-600">{{ $this->absensiTanpaLembur->first()->deskripsi_in ?? '-' }}</p>
+    <div class="px-4 sm:px-5 pb-4 pt-3 border-t border-gray-100 space-y-3">
+        {{-- Rencana Kerja --}}
+        <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Rencana Kerja</h3>
+            <p class="mt-0.5 text-sm font-medium text-gray-700">{{ $this->absensiTanpaLembur->first()->deskripsi_in ?? '-' }}</p>
+        </div>
 
-    {{-- kerja Selesai --}}
-    @if (!empty($this->absensiTanpaLembur->first()->deskripsi_out))
-        <h3 class="font-bold mt-4">SELESAI KERJA</h3>
-        <p class="font-semibold text-gray-600">{{ $this->absensiTanpaLembur->first()->deskripsi_out ?? '-' }}</p>
-    @endif
+        {{-- Kerja Selesai --}}
+        @if (!empty($this->absensiTanpaLembur->first()->deskripsi_out))
+            <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Selesai Kerja</h3>
+                <p class="mt-0.5 text-sm font-medium text-gray-700">{{ $this->absensiTanpaLembur->first()->deskripsi_out ?? '-' }}</p>
+            </div>
+        @endif
+    </div>
 
 
     @push('scripts')
