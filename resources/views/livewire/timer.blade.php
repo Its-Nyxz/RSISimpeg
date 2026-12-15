@@ -61,12 +61,12 @@
             {{-- Timer Lembur --}}
             <h1 id="lemburDisplay"
                 wire:ignore.self
-                class="font-bold text-center 
+                class="font-bold text-center
                     text-3xl sm:text-5xl lg:text-6xl {{-- Ukuran lembur lebih kecil di mobile --}}
-                    text-yellow-500 
-                    bg-gray-100 
-                    py-2 sm:py-4 
-                    rounded-md 
+                    text-yellow-500
+                    bg-gray-100
+                    py-2 sm:py-4
+                    rounded-md
                     shadow-md">
                 {{ $initialLemburDisplay }}
             </h1>
@@ -326,10 +326,10 @@
                 };
 
                 window.addEventListener('alert-error', event => {
-                    const message = event.detail?.[0]?.message 
-                        || event.detail?.message 
-                        || (typeof event.detail === 'string' ? event.detail : null) 
-                        || (Array.isArray(event.detail) && typeof event.detail[0] === 'string' ? event.detail[0] : null) 
+                    const message = event.detail?.[0]?.message
+                        || event.detail?.message
+                        || (typeof event.detail === 'string' ? event.detail : null)
+                        || (Array.isArray(event.detail) && typeof event.detail[0] === 'string' ? event.detail[0] : null)
                         || 'Terjadi kesalahan pada presensi.';
 
                     window.showPersistentError(message);
