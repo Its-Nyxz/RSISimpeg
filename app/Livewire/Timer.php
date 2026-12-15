@@ -56,6 +56,7 @@ class Timer extends Component
     public $shiftStartToleranceTimestamp = null;
     public $shiftStartToleranceTime = null;
     public $lastErrorMessage = null;
+    public $localBypassShiftTime = false;
 
     protected $rules = [
         'deskripsi_in' => 'required|min:5',
@@ -346,8 +347,9 @@ class Timer extends Component
         $startToleransi = $startShift->copy()->subMinutes(30);
         $batasTerlambat = $startShift->copy()->addMinutes(30);
 
-        // Cek apakah sudah boleh mulai
-        if ($currentTime->lt($startToleransi)) {
+        // Cek apakah sudah boleh mulai (bisa di-bypass khusus env local jika dicentang)
+        $isLocalBypassTime = app()->environment('local') && $this->localBypassShiftTime;
+        if (!$isLocalBypassTime && $currentTime->lt($startToleransi)) {
             $this->logValidationError('Start attempt too early', [
                 'current_time' => $currentTime->toDateTimeString(),
                 'start_tolerance' => $startToleransi->toDateTimeString(),

@@ -1,5 +1,6 @@
 <div>
     @php
+        $isLocalEnv = app()->environment('local');
         $timeInTs = $this->timeInTimestamp;
         $timeOutTs = $this->timeOutTimestamp;
         $timeInLemburTs = $this->timeInLemburTimestamp;
@@ -86,7 +87,7 @@
             <div class="mt-3 p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs sm:text-sm space-y-2">
                 <div class="font-semibold text-gray-700 flex items-center justify-between">
                     <span><i class="fa-solid fa-circle-info mr-1 text-blue-600"></i> Status Kesiapan Presensi</span>
-                    @if (!$isIpWhitelisted)
+                    @if (!$isIpWhitelisted && !$isLocalEnv)
                         <button type="button" onclick="window.cekKesiapanGps && window.cekKesiapanGps(true)"
                             class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
                             <i class="fa-solid fa-rotate mr-0.5"></i> Cek Ulang GPS
@@ -95,7 +96,20 @@
                 </div>
 
                 {{-- Status Jaringan / GPS --}}
-                @if ($isIpWhitelisted)
+                @if ($isLocalEnv)
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-2 text-indigo-800 bg-indigo-50 border border-indigo-200 rounded px-2.5 py-1.5">
+                            <i class="fa-solid fa-laptop-code flex-shrink-0"></i>
+                            <span><strong>Mode Local:</strong> Bypass Lokasi GPS &amp; Perangkat HP aktif (khusus environment <code>local</code>).</span>
+                        </div>
+                        @if (!$isRunning && !$isLemburRunning)
+                            <label class="flex items-center gap-2 text-indigo-900 bg-white border border-indigo-200 rounded px-2.5 py-1.5 cursor-pointer select-none">
+                                <input type="checkbox" wire:model.live="localBypassShiftTime" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                <span>Bypass batas waktu mulai shift (H-30 menit)</span>
+                            </label>
+                        @endif
+                    </div>
+                @elseif ($isIpWhitelisted)
                     <div class="flex items-center gap-2 text-green-700 bg-green-50 border border-green-200 rounded px-2.5 py-1.5">
                         <i class="fa-solid fa-circle-check flex-shrink-0"></i>
                         <span>Terhubung WiFi Kantor (Siap Absen tanpa GPS)</span>
@@ -705,8 +719,9 @@
             }
 
             window.cekKesiapanGps = async function(forcePrompt = false) {
+                let isLocalEnv = @json($isLocalEnv);
                 let isWhitelisted = @json($isIpWhitelisted);
-                if (isWhitelisted) return;
+                if (isLocalEnv || isWhitelisted) return;
 
                 if (!apakahPerangkatMobile()) {
                     updateGpsReadinessUI('error', 'Gunakan Smartphone (HP) untuk absensi di luar WiFi kantor.');
@@ -801,6 +816,7 @@
                 window.hidePersistentError();
                 let isMobile = apakahPerangkatMobile();
                 let isWhitelisted = @json($isIpWhitelisted);
+                let isLocalEnv = @json($isLocalEnv);
 
                 const handleLivewireError = (err) => {
                     const errStr = String(err?.message || err?.status || err || '');
@@ -882,12 +898,12 @@
                     });
                 };
 
-                // Jika terhubung ke IP/WiFi Kantor: Loloskan langsung
-                if (isWhitelisted) {
+                // Jika terhubung ke IP/WiFi Kantor atau sedang di environment local: Loloskan langsung
+                if (isWhitelisted || isLocalEnv) {
                     showSavingLoading(aksi);
-                    let payload = { is_mobile: isMobile };
+                    let payload = { is_mobile: isMobile || isLocalEnv };
                     if (aksi === 'start') {
-                        @this.call('startTimer', false, deskripsi, payload)
+                        @this.call('startTimer', isLocalEnv, deskripsi, payload)
                             .catch(handleLivewireError);
                     } else {
                         @this.call('openWorkReportModal', payload, deskripsi)
