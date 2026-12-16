@@ -53,6 +53,10 @@ class Timer extends Component
     public $akanKembali = false;
     public $hasLemburHistoryBeforeShift = false;
     public $durasiLembur;
+    public $shiftStartToleranceTimestamp = null;
+    public $shiftStartToleranceTime = null;
+    public $lastErrorMessage = null;
+    public $localBypassShiftTime = false;
 
     protected $rules = [
         'deskripsi_in' => 'required|min:5',
@@ -73,6 +77,19 @@ class Timer extends Component
         $this->isIpWhitelisted = $this->cekIpWhitelisted();
 
         $this->routeIsDashboard = Request::routeIs('dashboard');
+
+        if ($this->jadwal_id) {
+            $jadwalMount = JadwalAbsensi::with('shift')->find($this->jadwal_id);
+            if ($jadwalMount && $jadwalMount->shift && $jadwalMount->shift->jam_masuk) {
+                $startShiftMount = Carbon::parse(
+                    Carbon::parse($jadwalMount->tanggal_jadwal)->toDateString() . ' ' . $jadwalMount->shift->jam_masuk,
+                    'Asia/Jakarta'
+                );
+                $toleranceMount = $startShiftMount->copy()->subMinutes(30);
+                $this->shiftStartToleranceTimestamp = $toleranceMount->timestamp;
+                $this->shiftStartToleranceTime = $toleranceMount->format('H:i');
+            }
+        }
 
         // ✅ Ambil semua data absensi berdasarkan jadwal_id
         $absensi = Absen::where('jadwal_id', $this->jadwal_id)
@@ -252,6 +269,7 @@ class Timer extends Component
 
     public function startTimer($bypassLokasi = false, $deskripsiOverride = null, $payloadLokasi = null)
     {
+        $this->lastErrorMessage = null;
         $this->logDebug('startTimer() called', [
             'bypass_lokasi' => $bypassLokasi,
             'has_override' => !empty($deskripsiOverride),
@@ -276,10 +294,11 @@ class Timer extends Component
             $this->deskripsi_in = $deskripsiOverride;
         }
 
-        // Cegah double start
+        // Cegah double start dari state Livewire
         if ($this->isRunning) {
             $this->logValidationError('Attempted double start - timer already running');
-            $this->dispatch('alert-error', message: 'Timer presensi Anda sudah berjalan.');
+            $this->lastErrorMessage = 'Timer presensi Anda sudah berjalan.';
+            $this->dispatch('alert-error', message: $this->lastErrorMessage);
             return;
         }
 
@@ -287,13 +306,12 @@ class Timer extends Component
             $this->validateOnly('deskripsi_in');
         } catch (\Illuminate\Validation\ValidationException $e) {
             $msg = collect($e->validator->errors()->all())->first() ?? 'Deskripsi pekerjaan harus diisi minimal 5 karakter.';
+            $this->lastErrorMessage = $msg;
             $this->dispatch('alert-error', message: $msg);
             return;
         }
 
-        $this->isRunning = true;
         $currentTime = now()->setTimezone('Asia/Jakarta');
-        $this->timeIn = $currentTime->timestamp;
 
         // Ambil data jadwal
         $jadwal = JadwalAbsensi::find($this->jadwal_id);
@@ -329,23 +347,51 @@ class Timer extends Component
         $startToleransi = $startShift->copy()->subMinutes(30);
         $batasTerlambat = $startShift->copy()->addMinutes(30);
 
-        // Cek apakah sudah boleh mulai
-        if ($currentTime->lt($startToleransi)) {
+        // Cek apakah sudah boleh mulai (bisa di-bypass khusus env local jika dicentang)
+        $isLocalBypassTime = app()->environment('local') && $this->localBypassShiftTime;
+        if (!$isLocalBypassTime && $currentTime->lt($startToleransi)) {
             $this->logValidationError('Start attempt too early', [
                 'current_time' => $currentTime->toDateTimeString(),
                 'start_tolerance' => $startToleransi->toDateTimeString(),
             ]);
-            return $this->sendError('Anda hanya bisa memulai timer 30 menit sebelum waktu shift dimulai.');
+            return $this->sendError('Anda hanya bisa memulai timer 30 menit sebelum waktu shift dimulai (pukul ' . $startToleransi->format('H:i') . ').');
         }
+
+        // Cek langsung ke database untuk mencegah double-submit / menimpa time_in saat sinyal HP putus
+        $absen2 = $this->getAbsenUtama();
+        if ($absen2 && !empty($absen2->time_in) && empty($absen2->time_out)) {
+            $this->timeIn = $absen2->time_in;
+            $this->isRunning = true;
+            $this->showStartModal = false;
+            $this->dispatch('timer-started', $this->timeInTimestamp ?? now()->timestamp);
+            session()->flash('success', 'Presensi masuk Anda sudah tercatat sebelumnya.');
+
+            if ($this->routeIsDashboard) {
+                return redirect()->route('dashboard');
+            }
+            if (str_contains(request()->headers->get('referer') ?? '', 'dashboard')) {
+                return redirect()->route('dashboard');
+            }
+            return redirect()->to('/timer');
+        }
+
+        if ($absen2 && !empty($absen2->time_in) && !empty($absen2->time_out)) {
+            $this->timeIn = $absen2->time_in;
+            $this->timeOut = $absen2->time_out;
+            $this->isRunning = false;
+            $this->showStartModal = false;
+            return $this->sendError('Presensi untuk shift ini sudah selesai dicatat.');
+        }
+
+        // Semua validasi lolos → barulah set state & simpan
+        $this->isRunning = true;
+        $this->timeIn = $currentTime->timestamp;
 
         // Cek keterlambatan
         $this->late = $currentTime->gt($batasTerlambat);
         $this->keterangan = $this->late
             ? "Terlambat " . gmdate('H:i:s', $currentTime->diffInSeconds($batasTerlambat))
             : "Masuk tepat waktu";
-
-        // Jika belum ada row → cek ulang, jangan create dulu
-        $absen2 = $this->getAbsenUtama();
 
         if ($absen2) {
             $absen2->update([
@@ -399,6 +445,7 @@ class Timer extends Component
      */
     private function sendError(string $message)
     {
+        $this->lastErrorMessage = $message;
         $this->dispatch('alert-error', message: $message);
         $this->isRunning = false;
         return null;

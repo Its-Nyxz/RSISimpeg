@@ -1,5 +1,6 @@
 <div>
     @php
+        $isLocalEnv = app()->environment('local');
         $timeInTs = $this->timeInTimestamp;
         $timeOutTs = $this->timeOutTimestamp;
         $timeInLemburTs = $this->timeInLemburTimestamp;
@@ -30,17 +31,17 @@
         }
     @endphp
 
-    <div class="p-4 text-left">
+    <div class="p-4 sm:p-5 text-left">
         {{-- Tanggal --}}
-        <p class="text-gray-500">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
+        <p class="text-center text-sm font-medium text-gray-500">{{ now()->locale('id')->translatedFormat('l, d F Y') }}</p>
 
         <div id="mainTimerContainer" wire:ignore.self style="display: {{ $isLemburRunning ? 'none' : 'block' }};">
             {{-- Timer Utama --}}
             <h1 id="timerDisplay"
                 wire:ignore.self
-                class="font-bold text-center 
-                    text-4xl sm:text-6xl lg:text-8xl   {{-- Ukuran lebih kecil di mobile --}}
-                    py-2 sm:py-4 {{ !$isRunning && $timeOutTs ? 'text-gray-600 opacity-50' : '' }}">
+                class="font-bold text-center tracking-wider tabular-nums text-gray-800
+                    text-5xl sm:text-6xl lg:text-7xl
+                    py-2 sm:py-3 {{ !$isRunning && $timeOutTs ? 'text-gray-600 opacity-50' : '' }}">
                 {{-- Display timer utama --}}
                 {{ $initialMainDisplay }}
             </h1>
@@ -60,62 +61,146 @@
             {{-- Timer Lembur --}}
             <h1 id="lemburDisplay"
                 wire:ignore.self
-                class="font-bold text-center 
+                class="font-bold text-center
                     text-3xl sm:text-5xl lg:text-6xl {{-- Ukuran lembur lebih kecil di mobile --}}
-                    text-yellow-500 
-                    bg-gray-100 
-                    py-2 sm:py-4 
-                    rounded-md 
+                    text-yellow-500
+                    bg-gray-100
+                    py-2 sm:py-4
+                    rounded-md
                     shadow-md">
                 {{ $initialLemburDisplay }}
             </h1>
         </div>
 
-        <div class="px-4 py-6 text-center">
-            <div class="flex flex-col items-center space-y-2">
+        {{-- Banner Peringatan Koneksi Offline --}}
+        <div id="offlineWarningBanner" wire:ignore
+            class="hidden max-w-lg mx-auto mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+            <i class="fa-solid fa-wifi text-red-600 flex-shrink-0"></i>
+            <span><strong>Koneksi Terputus:</strong> Periksa sinyal atau WiFi Anda sebelum menekan tombol absen.</span>
+        </div>
+
+        {{-- Panel Status Kesiapan Absen (Compact & Rapi) --}}
+        @if (!$timeOut)
+            <div class="max-w-xl mx-auto mt-2 px-3 py-2.5 rounded-xl bg-gray-50/90 border border-gray-200/80 text-xs space-y-2">
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    {{-- Status Jaringan / GPS --}}
+                    @if ($isLocalEnv)
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-indigo-700 bg-indigo-50 border border-indigo-200">
+                            <i class="fa-solid fa-laptop-code"></i>
+                            Mode Local (Bypass Lokasi &amp; HP)
+                        </span>
+                    @elseif ($isIpWhitelisted)
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-green-700 bg-green-50 border border-green-200">
+                            <i class="fa-solid fa-wifi"></i>
+                            WiFi Kantor (Siap Absen)
+                        </span>
+                    @else
+                        <div id="gpsReadinessBox" wire:ignore
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-gray-700 bg-white border border-gray-200">
+                            <i id="gpsReadinessIcon" class="fa-solid fa-location-crosshairs text-blue-600 flex-shrink-0"></i>
+                            <span id="gpsReadinessText">Memeriksa GPS...</span>
+                        </div>
+                        <button type="button" onclick="window.cekKesiapanGps && window.cekKesiapanGps(true)"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition">
+                            <i class="fa-solid fa-rotate"></i> Cek GPS
+                        </button>
+                    @endif
+
+                    {{-- Status Waktu Mulai Shift --}}
+                    @if (!$isRunning && !$isLemburRunning && $shiftStartToleranceTimestamp)
+                        @if (now()->timestamp < $shiftStartToleranceTimestamp)
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-amber-800 bg-amber-50 border border-amber-200">
+                                <i class="fa-solid fa-clock"></i>
+                                Mulai pukul {{ $shiftStartToleranceTime }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium text-green-700 bg-green-50 border border-green-200">
+                                <i class="fa-solid fa-clock"></i>
+                                Jam Shift Dibuka ({{ $shiftStartToleranceTime }})
+                            </span>
+                        @endif
+                    @endif
+                </div>
+
+                @if ($isLocalEnv && !$isRunning && !$isLemburRunning)
+                    <div class="flex justify-center pt-1 border-t border-gray-200/70">
+                        <label class="inline-flex items-center gap-2 text-indigo-800 cursor-pointer select-none hover:text-indigo-950">
+                            <input type="checkbox" wire:model.live="localBypassShiftTime" class="rounded text-indigo-600 focus:ring-indigo-500">
+                            <span>Bypass batas waktu mulai shift (H-30 menit)</span>
+                        </label>
+                    </div>
+                @endif
+            </div>
+        @endif
+
+        {{-- Banner Error Persisten (tetap terlihat setelah popup ditutup) --}}
+        <div id="persistentErrorBanner" wire:ignore
+            class="{{ $lastErrorMessage ? '' : 'hidden' }} max-w-xl mx-auto mt-2.5 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-red-600 flex-shrink-0"></i>
+                <span><strong>Kendala:</strong> <span id="persistentErrorText">{{ $lastErrorMessage }}</span></span>
+            </div>
+            <button type="button" onclick="window.hidePersistentError && window.hidePersistentError()"
+                class="text-red-500 hover:text-red-700 font-bold px-1.5 text-sm leading-none" title="Tutup">
+                &times;
+            </button>
+        </div>
+
+        <div class="py-5 text-center">
+            <div class="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5">
                 {{-- Tombol Mulai --}}
                 <button id="startButton" wire:click="$set('showStartModal', true)"
-                    class="px-6 py-2 font-bold rounded 
+                    wire:loading.attr="disabled" wire:target="$set('showStartModal', true)"
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm transition inline-flex items-center justify-center gap-1.5
                 {{ $timeOut ? 'bg-gray-400 cursor-not-allowed' : 'bg-success-600 hover:bg-success-700 text-white' }}"
-                    style="display: {{ $isRunning || $isLemburRunning || $timeOut ? 'none' : 'inline-block' }}" {{ $timeOut ? 'disabled' : '' }}>
-                    Mulai
+                    style="display: {{ $isRunning || $isLemburRunning || $timeOut ? 'none' : 'inline-flex' }}" {{ $timeOut ? 'disabled' : '' }}>
+                    <span wire:loading.remove wire:target="$set('showStartModal', true)"><i class="fa-solid fa-play text-xs mr-1"></i> Mulai</span>
+                    <span wire:loading wire:target="$set('showStartModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Selesai --}}
                 <button id="stopButton" wire:click="$set('showStopModal', true)"
-                    class="px-6 py-2 font-bold rounded 
-                {{ !$isRunning || $timeOut ? 'bg-gray-600 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700 text-white' }}"
-                    style="display: {{ $isRunning && !$isLemburRunning || $timeOut ? 'inline-block' : 'none' }}"
+                    wire:loading.attr="disabled" wire:target="$set('showStopModal', true)"
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm transition inline-flex items-center justify-center gap-1.5
+                {{ !$isRunning || $timeOut ? 'bg-gray-500 cursor-not-allowed text-white opacity-75' : 'bg-red-600 hover:bg-red-700 text-white' }}"
+                    style="display: {{ $isRunning && !$isLemburRunning || $timeOut ? 'inline-flex' : 'none' }}"
                     {{ !$isRunning || $timeOut ? 'disabled' : '' }}>
-                    Selesai
+                    <span wire:loading.remove wire:target="$set('showStopModal', true)"><i class="fa-solid fa-stop text-xs mr-1"></i> Selesai</span>
+                    <span wire:loading wire:target="$set('showStopModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
                 {{-- Tombol Dinas Luar --}}
                 <button id="dinasKeluarButton" wire:click="$set('showDinasModal', true)"
-                    class="px-6 py-2 font-bold rounded bg-blue-600 hover:bg-blue-700 text-white"
-                    style="display : {{ !$isLemburRunning && !$isRunning ? 'inline-block' : 'none' }}">
-                    Dinas Luar
+                    wire:loading.attr="disabled" wire:target="$set('showDinasModal', true)"
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-blue-600 hover:bg-blue-700 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display : {{ !$isLemburRunning && !$isRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="$set('showDinasModal', true)"><i class="fa-solid fa-briefcase text-xs mr-1"></i> Dinas Luar</span>
+                    <span wire:loading wire:target="$set('showDinasModal', true)"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Mulai Lembur --}}
                 <button wire:click="openLemburModal"
-                    class="px-6 py-2 font-bold rounded bg-yellow-500 hover:bg-yellow-700 text-white"
-                    style="display: {{ !$isLemburRunning && !$isRunning ? 'inline-block' : 'none' }}">
-                    Mulai Lembur
+                    wire:loading.attr="disabled" wire:target="openLemburModal"
+                    class="w-48 sm:w-auto sm:min-w-[130px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-yellow-500 hover:bg-yellow-600 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display: {{ !$isLemburRunning && !$isRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="openLemburModal"><i class="fa-solid fa-clock text-xs mr-1"></i> Mulai Lembur</span>
+                    <span wire:loading wire:target="openLemburModal"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</span>
                 </button>
 
                 {{-- Tombol Selesai Lembur --}}
                 <button wire:click="stopLemburMandiri"
-                    class="px-6 py-2 font-bold rounded bg-red-500 hover:bg-red-700 text-white"
-                    style="display: {{ $isLemburRunning ? 'inline-block' : 'none' }}">
-                    Selesai Lembur
+                    wire:loading.attr="disabled" wire:target="stopLemburMandiri"
+                    class="w-48 sm:w-auto sm:min-w-[140px] px-5 py-2.5 text-sm font-semibold rounded-lg shadow-sm bg-red-500 hover:bg-red-600 text-white transition inline-flex items-center justify-center gap-1.5"
+                    style="display: {{ $isLemburRunning ? 'inline-flex' : 'none' }}">
+                    <span wire:loading.remove wire:target="stopLemburMandiri"><i class="fa-solid fa-stop text-xs mr-1"></i> Selesai Lembur</span>
+                    <span wire:loading wire:target="stopLemburMandiri"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memproses...</span>
                 </button>
             </div>
         </div>
 
         {{-- Modal untuk Mulai Timer --}}
         @if ($showStartModal)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-                <div class="bg-white p-6 rounded-md w-96">
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+                <div class="bg-white p-6 rounded-md w-full max-w-md">
                     <h2 class="text-xl font-bold mb-4">Mulai Timer</h2>
                     <textarea id="deskripsi_in" wire:model="deskripsi_in" class="w-full p-2 border rounded-md"
                         placeholder="Masukkan deskripsi pekerjaan..." required></textarea>
@@ -136,8 +221,8 @@
 
         {{-- Modal untuk Selesai Timer --}}
         @if ($showStopModal)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-                <div class="bg-white p-6 rounded-md w-96">
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+                <div class="bg-white p-6 rounded-md w-full max-w-md">
                     <h2 class="text-xl font-bold mb-4">Selesai Timer</h2>
                     <textarea id="deskripsi_out" wire:model="deskripsi_out" class="w-full p-2 border rounded-md"
                         placeholder="Masukkan hasil pekerjaan..." required></textarea>
@@ -158,8 +243,8 @@
 
         {{-- Modal untuk Dinas Keluar --}}
         @if ($showDinasModal)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-                <div class="bg-white p-6 rounded-md w-96">
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+                <div class="bg-white p-6 rounded-md w-full max-w-md">
                     <h2 class="text-xl font-bold mb-4">Dinas Keluar</h2>
                     <textarea wire:model="deskripsi_dinas" class="w-full p-2 border rounded-md"
                         placeholder="Masukkan keterangan dinas keluar..."></textarea>
@@ -183,8 +268,8 @@
 
         {{-- Modal untuk Lembur --}}
         @if ($showOvertimeModal)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-                <div class="bg-white p-6 rounded-md w-96">
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+                <div class="bg-white p-6 rounded-md w-full max-w-md">
                     <h2 class="text-xl font-bold mb-4">Lembur</h2>
                     <textarea wire:model.live="deskripsi_lembur" class="w-full p-2 border rounded-md"
                         placeholder="Masukkan keterangan lembur..."></textarea>
@@ -194,16 +279,18 @@
                             Batal
                         </button>
                         <button wire:click="saveOvertime"
+                            wire:loading.attr="disabled" wire:target="saveOvertime"
                             class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
-                            Simpan Lembur
+                            <span wire:loading.remove wire:target="saveOvertime">Simpan Lembur</span>
+                            <span wire:loading wire:target="saveOvertime"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...</span>
                         </button>
                     </div>
                 </div>
             </div>
         @endif
         @if ($showLemburModal)
-            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-                <div class="bg-white p-6 rounded-md w-96">
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 px-4">
+                <div class="bg-white p-6 rounded-md w-full max-w-md">
                     <h2 class="text-xl font-bold mb-4">Mulai Lembur</h2>
                     <textarea wire:model.defer="deskripsi_lembur" class="w-full p-2 border rounded-md"
                         placeholder="Masukkan deskripsi lembur..."></textarea>
@@ -213,25 +300,43 @@
                             Batal
                         </button>
                         <button wire:click="startLemburMandiri"
+                            wire:loading.attr="disabled" wire:target="startLemburMandiri"
                             class="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-700">
-                            Simpan
+                            <span wire:loading.remove wire:target="startLemburMandiri">Simpan</span>
+                            <span wire:loading wire:target="startLemburMandiri"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...</span>
                         </button>
                     </div>
                 </div>
             </div>
         @endif
         @push('scripts')
-            <script type="module">
+            <script>
+                window.showPersistentError = function(message) {
+                    const banner = document.getElementById('persistentErrorBanner');
+                    const textEl = document.getElementById('persistentErrorText');
+                    if (banner && textEl && message) {
+                        textEl.textContent = message;
+                        banner.classList.remove('hidden');
+                    }
+                };
+
+                window.hidePersistentError = function() {
+                    const banner = document.getElementById('persistentErrorBanner');
+                    if (banner) banner.classList.add('hidden');
+                };
+
                 window.addEventListener('alert-error', event => {
-                    const message = event.detail?.[0]?.message 
-                        || event.detail?.message 
-                        || (typeof event.detail === 'string' ? event.detail : null) 
-                        || (Array.isArray(event.detail) && typeof event.detail[0] === 'string' ? event.detail[0] : null) 
+                    const message = event.detail?.[0]?.message
+                        || event.detail?.message
+                        || (typeof event.detail === 'string' ? event.detail : null)
+                        || (Array.isArray(event.detail) && typeof event.detail[0] === 'string' ? event.detail[0] : null)
                         || 'Terjadi kesalahan pada presensi.';
+
+                    window.showPersistentError(message);
 
                     Swal.fire({
                         icon: 'error',
-                        title: 'Oops...',
+                        title: 'Presensi Gagal',
                         text: message,
                         showConfirmButton: true,
                         confirmButtonText: 'Tutup',
@@ -240,9 +345,7 @@
                 });
 
                 window.addEventListener('alert-success', event => {
-
-                    // Ambil langsung dari event.detail.message
-                    // const message = event.detail.message;
+                    window.hidePersistentError();
                     const message = event.detail[0]?.message || event.detail?.message || event.detail || 'Berhasil';
 
                     Swal.fire({
@@ -406,9 +509,9 @@
                 if (startBtn) startBtn.style.display = 'none';
                 if (dinasBtn) dinasBtn.style.display = 'none';
                 if (stopBtn) {
-                    stopBtn.style.display = 'inline-block';
+                    stopBtn.style.display = 'inline-flex';
                     stopBtn.disabled = false;
-                    stopBtn.classList.remove('bg-gray-600', 'cursor-not-allowed');
+                    stopBtn.classList.remove('bg-gray-500', 'cursor-not-allowed', 'opacity-75');
                     stopBtn.classList.add('bg-red-600', 'hover:bg-red-700', 'text-white');
                 }
             });
@@ -423,7 +526,7 @@
                 const startBtn = document.getElementById('startButton');
                 const stopBtn = document.getElementById('stopButton');
                 if (startBtn) {
-                    startBtn.style.display = 'inline-block';
+                    startBtn.style.display = 'inline-flex';
                     startBtn.disabled = true;
                     startBtn.classList.remove('bg-success-600', 'hover:bg-success-700', 'text-white');
                     startBtn.classList.add('bg-gray-400', 'cursor-not-allowed');
@@ -506,15 +609,21 @@
             document.addEventListener('livewire:navigated', initAttendanceTimers);
         </script>
     @endpush
-    {{-- Rencana Kerja --}}
-    <h3 class="font-bold mt-4">RENCANA KERJA</h3>
-    <p class="font-semibold text-gray-600">{{ $this->absensiTanpaLembur->first()->deskripsi_in ?? '-' }}</p>
+    <div class="px-4 sm:px-5 pb-4 pt-3 border-t border-gray-100 space-y-3">
+        {{-- Rencana Kerja --}}
+        <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Rencana Kerja</h3>
+            <p class="mt-0.5 text-sm font-medium text-gray-700">{{ $this->absensiTanpaLembur->first()->deskripsi_in ?? '-' }}</p>
+        </div>
 
-    {{-- kerja Selesai --}}
-    @if (!empty($this->absensiTanpaLembur->first()->deskripsi_out))
-        <h3 class="font-bold mt-4">SELESAI KERJA</h3>
-        <p class="font-semibold text-gray-600">{{ $this->absensiTanpaLembur->first()->deskripsi_out ?? '-' }}</p>
-    @endif
+        {{-- Kerja Selesai --}}
+        @if (!empty($this->absensiTanpaLembur->first()->deskripsi_out))
+            <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Selesai Kerja</h3>
+                <p class="mt-0.5 text-sm font-medium text-gray-700">{{ $this->absensiTanpaLembur->first()->deskripsi_out ?? '-' }}</p>
+            </div>
+        @endif
+    </div>
 
 
     @push('scripts')
@@ -577,8 +686,104 @@
                 return false;
             }
 
+            function updateGpsReadinessUI(state, text) {
+                const box = document.getElementById('gpsReadinessBox');
+                const icon = document.getElementById('gpsReadinessIcon');
+                const textEl = document.getElementById('gpsReadinessText');
+                if (!box || !icon || !textEl) return;
+
+                box.classList.remove(
+                    'text-gray-700', 'bg-white', 'border-gray-200',
+                    'text-green-700', 'bg-green-50', 'border-green-200',
+                    'text-amber-800', 'bg-amber-50', 'border-amber-200',
+                    'text-red-700', 'bg-red-50', 'border-red-200'
+                );
+
+                if (state === 'ready') {
+                    box.classList.add('text-green-700', 'bg-green-50', 'border-green-200');
+                    icon.className = 'fa-solid fa-circle-check text-green-600 flex-shrink-0';
+                } else if (state === 'warn') {
+                    box.classList.add('text-amber-800', 'bg-amber-50', 'border-amber-200');
+                    icon.className = 'fa-solid fa-triangle-exclamation text-amber-600 flex-shrink-0';
+                } else if (state === 'error') {
+                    box.classList.add('text-red-700', 'bg-red-50', 'border-red-200');
+                    icon.className = 'fa-solid fa-circle-xmark text-red-600 flex-shrink-0';
+                } else {
+                    box.classList.add('text-gray-700', 'bg-white', 'border-gray-200');
+                    icon.className = 'fa-solid fa-spinner fa-spin text-blue-600 flex-shrink-0';
+                }
+                textEl.textContent = text;
+            }
+
+            window.cekKesiapanGps = async function(forcePrompt = false) {
+                let isLocalEnv = @json($isLocalEnv);
+                let isWhitelisted = @json($isIpWhitelisted);
+                if (isLocalEnv || isWhitelisted) return;
+
+                if (!apakahPerangkatMobile()) {
+                    updateGpsReadinessUI('error', 'Gunakan Smartphone (HP) untuk absensi di luar WiFi kantor.');
+                    return;
+                }
+
+                if (!navigator.geolocation) {
+                    updateGpsReadinessUI('error', 'Browser tidak mendukung Geolocation/GPS.');
+                    return;
+                }
+
+                if (!forcePrompt && navigator.permissions && navigator.permissions.query) {
+                    try {
+                        const perm = await navigator.permissions.query({ name: 'geolocation' });
+                        if (perm.state === 'denied') {
+                            updateGpsReadinessUI('error', 'Izin GPS ditolak browser. Aktifkan izin lokasi di setelan browser.');
+                            return;
+                        }
+                        if (perm.state === 'prompt') {
+                            updateGpsReadinessUI('warn', 'Izin GPS belum aktif. Klik "Cek Ulang GPS" atau langsung tekan Mulai.');
+                            return;
+                        }
+                    } catch (e) {
+                        // Lanjut cek langsung jika browser tidak mendukung permissions.query
+                    }
+                }
+
+                updateGpsReadinessUI('loading', 'Mengukur akurasi sinyal GPS...');
+                try {
+                    const dataLokasi = await ambilKoordinatAkurat();
+                    const acc = Math.round(dataLokasi.acc || 0);
+                    if (acc >= 600) {
+                        updateGpsReadinessUI('warn', `Sinyal GPS lemah (±${acc}m, butuh < 600m). Geser ke area terbuka lalu Cek Ulang GPS.`);
+                    } else {
+                        updateGpsReadinessUI('ready', `GPS Siap (Akurasi ±${acc}m)`);
+                    }
+                } catch (errMsg) {
+                    updateGpsReadinessUI('error', errMsg);
+                }
+            };
+
+            function updateOnlineStatusUI() {
+                const banner = document.getElementById('offlineWarningBanner');
+                if (!banner) return;
+                if (navigator.onLine) {
+                    banner.classList.add('hidden');
+                } else {
+                    banner.classList.remove('hidden');
+                }
+            }
+
             // Fungsi kirim lokasi ke Livewire
             window.kirimLokasiKeLivewire = async function(aksi = 'start') {
+                if (!navigator.onLine) {
+                    const offlineMsg = 'Koneksi internet HP Anda sedang terputus. Periksa sinyal/WiFi lalu coba lagi.';
+                    window.showPersistentError(offlineMsg);
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Tidak Ada Koneksi Internet',
+                        text: offlineMsg,
+                        confirmButtonColor: '#d33'
+                    });
+                    return;
+                }
+
                 // Ambil elemen deskripsi dari modal
                 let inputEl = aksi === 'start'
                     ? (document.getElementById('deskripsi_in') || document.querySelector('textarea[wire\\:model*="deskripsi_in"]'))
@@ -605,17 +810,41 @@
                     return;
                 }
 
+                window.hidePersistentError();
                 let isMobile = apakahPerangkatMobile();
                 let isWhitelisted = @json($isIpWhitelisted);
+                let isLocalEnv = @json($isLocalEnv);
 
-                const handleLivewireResponse = () => {
-                    // Jika halaman tidak berpindah (misal ditolak server atau ada error validasi),
-                    // pastikan loading modal tertutup otomatis agar user tidak stuck
-                    setTimeout(() => {
-                        if (Swal.isVisible() && Swal.isLoading()) {
-                            Swal.close();
+                const handleLivewireError = (err) => {
+                    const errStr = String(err?.message || err?.status || err || '');
+                    const isSessionExpired = err?.status === 419 || errStr.includes('419') || errStr.toLowerCase().includes('csrf') || errStr.toLowerCase().includes('expired');
+
+                    let title = 'Gagal Terhubung ke Server';
+                    let text = 'Respon server terputus atau jaringan tidak stabil. Silakan muat ulang halaman untuk mengecek apakah presensi Anda sudah tercatat.';
+
+                    if (!navigator.onLine) {
+                        title = 'Koneksi Terputus';
+                        text = 'Koneksi internet terputus saat mengirim presensi. Periksa sinyal Anda lalu muat ulang halaman.';
+                    } else if (isSessionExpired) {
+                        title = 'Sesi Login Berakhir';
+                        text = 'Sesi halaman Anda sudah kedaluwarsa. Silakan muat ulang halaman dan login kembali.';
+                    }
+
+                    window.showPersistentError(text);
+                    Swal.fire({
+                        icon: 'error',
+                        title: title,
+                        text: text,
+                        showCancelButton: true,
+                        confirmButtonText: 'Cek Status / Muat Ulang',
+                        cancelButtonText: 'Tutup',
+                        confirmButtonColor: '#16a34a',
+                        cancelButtonColor: '#6b7280'
+                    }).then((res) => {
+                        if (res.isConfirmed) {
+                            window.location.reload();
                         }
-                    }, 1200);
+                    });
                 };
 
                 const showSavingLoading = (aksiName) => {
@@ -651,10 +880,12 @@
                         }
                     }).then((result) => {
                         if (result.dismiss === Swal.DismissReason.timer) {
+                            const timeoutMsg = 'Koneksi internet lambat atau respon server membutuhkan waktu lebih lama. Silakan muat ulang halaman untuk mengecek status presensi Anda.';
+                            window.showPersistentError(timeoutMsg);
                             Swal.fire({
                                 icon: 'warning',
                                 title: 'Waktu Proses Habis',
-                                text: 'Koneksi internet lambat atau respon server membutuhkan waktu lebih lama. Silakan muat ulang halaman untuk mengecek status presensi Anda.',
+                                text: timeoutMsg,
                                 confirmButtonColor: '#16a34a',
                                 confirmButtonText: 'Periksa / Muat Ulang'
                             }).then(() => {
@@ -664,28 +895,28 @@
                     });
                 };
 
-                // Jika terhubung ke IP/WiFi Kantor: Loloskan langsung
-                if (isWhitelisted) {
+                // Jika terhubung ke IP/WiFi Kantor atau sedang di environment local: Loloskan langsung
+                if (isWhitelisted || isLocalEnv) {
                     showSavingLoading(aksi);
-                    let payload = { is_mobile: isMobile };
+                    let payload = { is_mobile: isMobile || isLocalEnv };
                     if (aksi === 'start') {
-                        @this.call('startTimer', false, deskripsi, payload)
-                            .then(() => handleLivewireResponse())
-                            .catch(() => { Swal.close(); });
+                        @this.call('startTimer', isLocalEnv, deskripsi, payload)
+                            .catch(handleLivewireError);
                     } else {
                         @this.call('openWorkReportModal', payload, deskripsi)
-                            .then(() => handleLivewireResponse())
-                            .catch(() => { Swal.close(); });
+                            .catch(handleLivewireError);
                     }
                     return;
                 }
 
                 // Jika bukan di WiFi kantor DAN bukan perangkat mobile (misal: Laptop/PC di rumah): Blokir
                 if (!isMobile) {
+                    const desktopMsg = 'Gunakan Smartphone (HP) untuk absensi di luar jaringan WiFi kantor.';
+                    window.showPersistentError(desktopMsg);
                     Swal.fire({
                         icon: 'error',
                         title: 'Oops...',
-                        text: 'Gunakan Smartphone (HP) untuk absensi.',
+                        text: desktopMsg,
                         showConfirmButton: true,
                         confirmButtonText: 'Tutup',
                         confirmButtonColor: '#d33'
@@ -710,18 +941,24 @@
                 try {
                     const lokasi = await ambilKoordinatAkurat();
                     lokasi.is_mobile = true;
+                    const acc = Math.round(lokasi.acc || 0);
+                    if (acc >= 600) {
+                        updateGpsReadinessUI('warn', `Sinyal GPS lemah (±${acc}m, butuh < 600m). Geser ke area terbuka lalu Cek Ulang GPS.`);
+                    } else {
+                        updateGpsReadinessUI('ready', `GPS Siap (Akurasi ±${acc}m)`);
+                    }
                     showSavingLoading(aksi);
 
                     if (aksi === 'start') {
                         @this.call('startTimer', false, deskripsi, lokasi)
-                            .then(() => handleLivewireResponse())
-                            .catch(() => { Swal.close(); });
+                            .catch(handleLivewireError);
                     } else {
                         @this.call('openWorkReportModal', lokasi, deskripsi)
-                            .then(() => handleLivewireResponse())
-                            .catch(() => { Swal.close(); });
+                            .catch(handleLivewireError);
                     }
                 } catch (pesanError) {
+                    updateGpsReadinessUI('error', pesanError);
+                    window.showPersistentError(pesanError);
                     Swal.fire({
                         icon: 'error',
                         title: 'Gagal Mengunci Lokasi',
@@ -733,13 +970,12 @@
                 }
             };
 
+            window.addEventListener('online', updateOnlineStatusUI);
+            window.addEventListener('offline', updateOnlineStatusUI);
+
             document.addEventListener('DOMContentLoaded', () => {
-                let isMobile = apakahPerangkatMobile();
-                let isWhitelisted = @json($isIpWhitelisted);
-                // Pre-warm GPS saat halaman pertama kali dibuka di perangkat mobile
-                if (isMobile && !isWhitelisted) {
-                    ambilKoordinatAkurat().catch(() => {});
-                }
+                updateOnlineStatusUI();
+                window.cekKesiapanGps(false);
             });
         </script>
     @endpush
