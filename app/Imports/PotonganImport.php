@@ -117,16 +117,14 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
                     ? round(($hariAktif / $daysInMonth) * 100, 4)
                     : 100.0;
 
-                // Kolom R (17): Potongan Tukin dalam Persentase (Excel % cell: 5% = 0.05 -> 5.0; atau angka 5 -> 5.0)
-                $rawPotongan = isset($row[17]) && $row[17] !== '' ? (float) $row[17] : 0.0;
-                $potongan_tukin_persen = ($rawPotongan > 0 && $rawPotongan <= 1)
-                    ? round($rawPotongan * 100, 4)
-                    : round($rawPotongan, 4);
-                $potongan_tukin_persen = max(0.0, min(100.0, $potongan_tukin_persen));
+                // Kolom R (17): Potongan Tukin dalam Rupiah (Rp)
+                $potongan_tukin = isset($row[17]) && $row[17] !== ''
+                    ? (int) max(0, round((float) $row[17]))
+                    : 0;
+                $potongan_tukin_persen = 0.0;
 
                 $tukinSebelumPotongan = $nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100) * ($hariAktif / max(1, $daysInMonth));
-                $calculatedTukin = (int) max(0, round($tukinSebelumPotongan * (1 - ($potongan_tukin_persen / 100))));
-                $potongan_tukin = (int) max(0, round($tukinSebelumPotongan - $calculatedTukin));
+                $calculatedTukin = (int) max(0, round($tukinSebelumPotongan - $potongan_tukin));
 
                 $nom_tukin_diterima = isset($row[18]) && is_numeric($row[18]) && ((int) $row[18] > 0 || $calculatedTukin === 0)
                     ? (int) max(0, round((float) $row[18]))

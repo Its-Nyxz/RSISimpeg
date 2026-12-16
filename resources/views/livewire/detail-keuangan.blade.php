@@ -181,7 +181,7 @@
                                     <span>Pendapatan RS (Dasar Tukin):</span>
                                     <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->nom_pendapatan_rs ?? 0, 0, ',', '.') }}</span>
                                 </div>
-                                @if(($gajiBruto->potongan_tukin_persen ?? 0) > 0 || ($gajiBruto->potongan_tukin ?? 0) > 0)
+                                @if(($gajiBruto->potongan_tukin ?? 0) > 0)
                                 <div class="flex justify-between items-center text-xs text-red-600">
                                     <span>Potongan Tukin:</span>
                                     <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>

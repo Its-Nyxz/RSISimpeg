@@ -90,7 +90,7 @@
                 Hari Aktif ({{ $daysInMonth ?? 30 }} Hari)</th>
             <th
                 style="background-color: #76933c; color: #ffffff; font-weight: bold; border: 1px solid #000000; text-align: center;">
-                Potongan Tukin (%)</th>
+                Potongan Tukin (Rp)</th>
             <th
                 style="background-color: #e2efda; color: #000000; font-weight: bold; border: 1px solid #000000; text-align: center;">
                 Tukin Diterima</th>
@@ -152,12 +152,12 @@
                     {{ $user->hari_aktif ?? ($daysInMonth ?? 30) }}
                 </td>
 
-                <td style="border: 1px solid #000000; text-align: center;">
-                    {{ $user->potongan_tukin_persen ?? 0 }}
+                <td style="border: 1px solid #000000; text-align: right;">
+                    {{ $user->potongan_tukin ?? 0 }}
                 </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda; font-weight: bold;">
-                    =ROUND(MAX(0, (N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}*(Q{{ $currentRow }}/{{ $daysInMonth ?? 30 }})*(1-R{{ $currentRow }}))), 0)
+                    =ROUND(MAX(0, (N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}*(Q{{ $currentRow }}/{{ $daysInMonth ?? 30 }}))-R{{ $currentRow }}), 0)
                 </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #fff2cc; font-weight: bold;">
