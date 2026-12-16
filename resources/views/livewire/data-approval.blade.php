@@ -87,15 +87,22 @@
                         <td class="px-6 py-4">{{ $row->approver->name ?? '-' }}</td>
                         
                         <td class="px-6 py-4 text-center">
-                            @if ($row->status_approval == 'disetujui_final')
-                                <i class="fa-solid fa-check-double text-green-600 text-lg" title="Disetujui Final"></i>
-                            @elseif($row->status_approval == 'disetujui_intermediate')
-                                <i class="fa-solid fa-check text-green-500 text-lg" title="Disetujui"></i>
-                            @elseif($row->status_approval == 'ditolak')
-                                <i class="fa-solid fa-circle-xmark text-red-600 text-lg" title="Ditolak"></i>
-                            @else
-                                <i class="fa-solid fa-clock text-gray-400 text-lg" title="{{ ucwords(str_replace('_', ' ', $row->status_approval)) }}"></i>
-                            @endif
+                           @if ($row->status_approval == 'disetujui_final')
+                    <i class="fa-solid fa-check-double text-green-600 text-lg"
+                        title="Disetujui Final"></i>
+                @elseif($row->status_approval == 'disetujui_intermediate')
+                    <i class="fa-solid fa-check text-green-500 text-lg"
+                        title="Disetujui"></i>
+                @elseif($row->status_approval == 'ditolak')
+                    <i class="fa-solid fa-circle-xmark text-red-600 text-lg"
+                        title="Ditolak"></i>
+                @elseif($row->status_approval == 'dibatalkan')
+                    <i class="fa-solid fa-ban text-red-600 text-lg"
+                        title="Dibatalkan oleh Pemohon"></i>
+                @else
+                    <i class="fa-solid fa-clock text-gray-400 text-lg"
+                        title="{{ ucwords(str_replace('_', ' ', $row->status_approval)) }}"></i>
+                @endif
                         </td>
 
                         <td class="px-6 py-4 italic text-gray-500 min-w-[150px]">
@@ -189,7 +196,11 @@
                                             <tr class="{{ $loop->odd ? 'bg-success-50' : 'bg-success-100' }} border-b border-success-200">
                                                 <td class="px-2 py-2">{{ $loop->iteration }}</td>
                                                 <td class="px-2 py-2 text-left">
-                                                    <p class="font-bold leading-none">{{ $history->approver->name ?? 'System' }}</p>
+                                                    <p class="font-bold leading-none">
+                                                        {{ $history->status_approval == 'dibatalkan'
+                                                            ? '-'
+                                                            : ($history->approver->name ?? 'System') }}
+                                                    </p>
                                                     <span class="text-[9px] text-gray-400">{{ $history->approve_at ? \Carbon\Carbon::parse($history->approve_at)->format('d/m/y H:i') : '-' }}</span>
                                                 </td>
                                                 <td class="px-2 py-2">
@@ -199,6 +210,9 @@
                                                         <i class="fa-solid fa-check text-green-500 text-lg"></i>
                                                     @elseif($history->status_approval == 'ditolak')
                                                         <i class="fa-solid fa-circle-xmark text-red-600 text-lg"></i>
+                                                    @elseif($history->status_approval == 'dibatalkan')
+                                                        <i class="fa-solid fa-ban text-red-600 text-lg"
+                                                            title="Dibatalkan oleh Pemohon"></i>
                                                     @else
                                                         <i class="fa-solid fa-clock text-gray-400 text-lg"></i>
                                                     @endif

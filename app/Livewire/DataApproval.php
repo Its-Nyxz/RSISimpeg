@@ -68,16 +68,26 @@ class DataApproval extends Component
             });
 
 
-        $user = auth()->user();
-        if ($user && !$user->hasRole('Super Admin') && !$user->isKepegawaian()) {
-            $query->whereHas('approver', function ($q) use ($user) {
-                $q->where('unit_id', $user->unit_id);
-            });
-        }
+       $user = auth()->user();
 
+$user = auth()->user();
 
+if ($user && !$user->hasRole('Super Admin') && !$user->isKepegawaian()) {
+    $query->where(function ($q) use ($user) {
+        $q->whereHas('approver', function ($approverQuery) use ($user) {
+            $approverQuery->where('unit_id', $user->unit_id);
+        });
 
+        $q->orWhere(function ($cancelQuery) use ($user) {
+            $cancelQuery->where('status_approval', 'dibatalkan')
+                ->whereHas('cuti', function ($cutiQuery) use ($user) {
+                    $cutiQuery->where('approver_user_id', $user->id);
+                });
+        });
+    });
+}
 
+return $query->latest('approve_at')->paginate(10);
         return $query->latest('approve_at')->paginate(10);
     }
 

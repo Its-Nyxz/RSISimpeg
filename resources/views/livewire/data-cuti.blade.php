@@ -1,5 +1,5 @@
 <div x-data="{ open: false }" class="relative">
-    
+
     {{-- judul --}}
     <div class="flex justify-between py-2 mb-3">
         {{-- ganti2 judul sesuai route --}}
@@ -64,7 +64,7 @@
                 <option value="1">Aktif</option>
                 <option value="0">Non Aktif</option>
             </select>
-            
+
             <livewire:searchable-pillbox wire:model.live="selectedUnit" :options="$units" label-key="nama" placeholder="Cari Unit" />
 
             <select wire:model.live="selectedJenisKaryawan" class="rounded-lg px-2 py-2 border border-gray-300 focus:ring-2 focus:ring-success-600">
@@ -73,10 +73,10 @@
                     <option value="{{ $item->id }}">{{ $item->nama }}</option>
                 @endforeach
             </select>
-            
+
             <input type="text" wire:keyup="updateSearch($event.target.value)" placeholder="Cari..."
                 class="w-full md:w-64 rounded-lg px-4 py-2 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-success-600" />
-            
+
             @if($isRiwayatCuti)
                 <button wire:click="export({
                         bulan: {{ $bulan ?: now()->month }},
@@ -99,7 +99,7 @@
                     class="bg-success-100 text-success-900 hover:bg-success-600 hover:text-white transition font-bold py-2 px-4 rounded-lg flex items-center gap-2">
                     <i wire:loading.remove wire:target="export" class="fas fa-file-excel"></i>
                     <i wire:loading wire:target="export" class="fas fa-spinner fa-spin"></i>
-                    
+
                     @if ($selectedUnit)
                         Export {{ $selectedUnit[0]['nama'] }}
                     @else
@@ -123,9 +123,9 @@
                         <th class="px-6 py-3">Jumlah Hari</th>
                         <th class="px-6 py-3">Jenis Cuti</th>
                         <th class="px-6 py-3">Status</th>
-                        @can('approval-cuti')
-                        <th class="px-6 py-3">Aksi</th>
-                        @endcan
+                        @if (auth()->user()->canAccessApprovalCuti())
+                            <th class="px-6 py-3">Aksi</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
@@ -141,7 +141,7 @@
                             <td class="px-6 py-4 font-extrabold {{ $cuti->status_cuti_id == 1 ? 'text-success-900' : ($cuti->status_cuti_id == 2 ? 'text-red-900' : 'text-gray-900') }}">
                                 {{ $cuti->statusCuti->nama_status ?? '-' }}
                             </td>
-                            @can('approval-cuti')
+                            @if (auth()->user()->canAccessApprovalCuti())
                             <td class="px-6 py-4 text-center">
                                                                 <div class="flex justify-center gap-2">
                                     {{-- Bukti cuti --}}
@@ -165,7 +165,7 @@
                                     @else - @endif
                                 </div>
                             </td>
-                            @endcan
+                            @endif
                         </tr>
                     @empty
                         <tr><td colspan="9" class="text-center px-6 py-4">Tidak ada data Approval Cuti.</td></tr>
@@ -214,7 +214,7 @@
                     </thead>
                     <tbody>
                         @forelse ($riwayatUsers as $user)
-                            <tr class="border-b border-success-300 hover:bg-success-300 transition duration-150 cursor-pointer {{ $user->id == $selectedRiwayatUserId ? 'bg-success-300 font-bold' : 'odd:bg-success-50 even:bg-success-100' }}" 
+                            <tr class="border-b border-success-300 hover:bg-success-300 transition duration-150 cursor-pointer {{ $user->id == $selectedRiwayatUserId ? 'bg-success-300 font-bold' : 'odd:bg-success-50 even:bg-success-100' }}"
                                 wire:click="selectRiwayatUser({{ $user->id }}, '{{ addslashes($user->name) }}')">
                                 <td class="px-6 py-3">{{ $riwayatUsers->firstItem() + $loop->index }}</td>
                                 <td class="px-6 py-3 text-success-900">{{ $user->name }}</td>
@@ -356,7 +356,9 @@
                                         @forelse($approvals as $approval)
                                             <div class="mb-1 last:mb-0 border-b border-gray-500 pb-1 last:border-0">
                                                 <span class="font-bold text-gray-900">{{ $approval->approver->name ?? 'Unknown' }}</span>
-                                                <span class="text-blue-700">( {{ $approval->approver->roles->pluck('name')->first() }} )</span><br>
+                                                <span class="text-blue-700">( <span class="text-blue-700">
+    ({{ $approval->approver?->roles?->pluck('name')->first() ?? 'Karyawan' }})
+</span> )</span><br>
                                                 <span class="px-2 py-0.5 rounded text-[10px] uppercase font-bold {{ str_contains($approval->status_approval, 'ditolak') || str_contains($approval->status_approval, 'dibatalkan') ? 'bg-red-700 text-red-200' : (str_contains($approval->status_approval, 'disetujui_intermediate') ? 'bg-yellow-400 text-yellow-800' : 'bg-success-700 text-success-200') }} ">
                                                     {{ str_replace('_', ' ', $approval->status_approval) }}
                                                 </span>
@@ -370,7 +372,7 @@
                                     @can('approval-cuti')
                                     <td class="px-2 py-4 text-center">
                                         @if ($cuti->status_cuti_id == 1 || $cuti->status_cuti_id == 3 || $cuti->status_cuti_id == 4)
-                                            <button 
+                                            <button
                                                 type="button"
                                                 onclick="confirmCancelWithReason('Batalkan cuti atas nama {{ addslashes($selectedRiwayatUserName) }}?', 'Ya, Batalkan!', (reason) => @this.call('batalkanCuti', {{ $cuti->id }}, reason))"
                                                 class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-md inline-flex items-center gap-1 shadow transition"
@@ -455,4 +457,18 @@
             });
         };
     </script>
+
+   @script
+<script>
+    Livewire.on('approval-success', (event) => {
+        Swal.fire({
+            icon: 'success',
+            title: 'Persetujuan Berhasil!',
+            text: event.message,
+            showConfirmButton: false,
+            timer: 2000
+        });
+    });
+</script>
+@endscript
 </div>
