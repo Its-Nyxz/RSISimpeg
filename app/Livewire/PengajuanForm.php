@@ -213,25 +213,26 @@ public function perluFotoIzin(): bool
         }
     }
 
-    private function findNextApproversWithSkip($targetUser)
+
+private function findNextApproversWithSkip($targetUser)
 {
+    $kategoriJabatanId = $targetUser->jabatan?->katjab_id;
+
+    if (!$kategoriJabatanId) {
+        return collect();
+    }
+
     $pengaturan = PengaturanAtasanCuti::query()
         ->where('aktif', true)
-        ->whereHas('bawahan', function ($query) use ($targetUser) {
-            $query->where(
-                'pemohon_jabatan_id',
-                $targetUser->jabatan_id
-            );
+        ->whereHas('bawahan', function ($query) use ($targetUser, $kategoriJabatanId) {
+    $query->where('pemohon_jabatan_id', $kategoriJabatanId);
 
-            if ($targetUser->unit_id === null) {
-                $query->whereNull('pemohon_unit_id');
-            } else {
-                $query->where(
-                    'pemohon_unit_id',
-                    $targetUser->unit_id
-                );
-            }
-        })
+    if ($targetUser->unit_id === null) {
+        $query->whereNull('pemohon_unit_id');
+    } else {
+        $query->where('pemohon_unit_id', $targetUser->unit_id);
+    }
+})
         ->get();
 
     if ($pengaturan->count() !== 1) {
@@ -241,7 +242,9 @@ public function perluFotoIzin(): bool
     $aturan = $pengaturan->first();
 
     $query = User::query()
-        ->where('jabatan_id', $aturan->approver_jabatan_id)
+        ->whereHas('jabatan', function ($q) use ($aturan) {
+            $q->where('katjab_id', $aturan->approver_jabatan_id);
+        })
         ->where('id', '!=', $targetUser->id);
 
     if ($aturan->approver_unit_id !== null) {
@@ -260,6 +263,7 @@ public function perluFotoIzin(): bool
 
     return $approvers;
 }
+
 
     public function save()
     {
@@ -303,21 +307,33 @@ public function perluFotoIzin(): bool
 
             $unitKepegawaianId = 87;
 
-            // Validasi cuti ganda
-            $cekCutiSama = CutiKaryawan::where('user_id', $user->id)
-                ->where('tanggal_mulai', $this->tanggal_mulai)
-                ->exists();
+// Ambil ID status Dibatalkan.
+$statusBatalId = \App\Models\StatusCuti::where(
+    'nama_status',
+    'Dibatalkan'
+)->value('id');
 
-            if ($cekCutiSama) {
-                $this->dispatch(
-                    'swal:modal',
-                    icon: 'error',
-                    title: 'Pengajuan Gagal',
-                    text: 'Anda sudah mengajukan cuti di tanggal tersebut.'
-                );
+// Validasi bentrok tanggal cuti.
+$cekCutiSama = CutiKaryawan::where('user_id', $user->id)
+    ->whereNotIn('status_cuti_id', array_filter([
+        2, // Ditolak
+        $statusBatalId, // Dibatalkan
+    ]))
+    ->whereDate('tanggal_mulai', '<=', $this->tanggal_selesai)
+    ->whereDate('tanggal_selesai', '>=', $this->tanggal_mulai)
+    ->exists();
 
-                return;
-            }
+if ($cekCutiSama) {
+    $this->dispatch(
+        'swal:modal',
+        icon: 'error',
+        title: 'Pengajuan Gagal',
+        text: 'Anda sudah memiliki pengajuan cuti pada rentang tanggal tersebut.'
+    );
+
+    return;
+}
+
 
             if ($this->jenis_cuti_id == 1) {
                 if ($user->jenis_id != 1 || empty($user->jenis_id)) {
@@ -444,7 +460,7 @@ public function perluFotoIzin(): bool
                 );
             }
 
-            
+
 // Cari approver berdasarkan aturan konfigurasi
 $approvers = $this->findNextApproversWithSkip($user);
 

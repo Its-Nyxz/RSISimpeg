@@ -4,6 +4,7 @@ use App\Models\Kategoripph;
 use App\Models\MasterFungsi;
 use App\Models\SourceFile;
 use App\Livewire\UserProfile;
+use App\Livewire\PengurutanApprovalCuti;
 use App\Models\MasterJatahCuti;
 use App\Livewire\UploadUserProfile;
 use GuzzleHttp\Middleware;
@@ -303,7 +304,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:view-import-gaji');
 
     Route::resource('approvalcuti', CutiController::class)
-        ->middleware('permission:approval-cuti');
+        ->middleware('can:access-approval-cuti');
 
     Route::resource('approvalizin', IzinController::class)
         ->middleware('permission:approval-izin');
@@ -344,8 +345,13 @@ Route::middleware('auth')->group(function () {
     Route::resource('jatahcuti', MasterJatahCutiController::class)
         ->middleware('permission:jatah-cuti');
 
+    Route::get('/pengurutan-approval-cuti', function () {
+        return view('pengurutan-approval-cuti.index');
+    })
+        ->middleware('permission:view-kepegawaian')
+        ->name('pengurutan-approval-cuti.index');
 
-    // Master Cuti
+        // Master Cuti
     Route::get('/mastercuti', [MasterCutiController::class, 'index'])
         ->middleware('permission:master-cuti')
         ->name('mastercuti.index');

@@ -10,6 +10,7 @@ use App\Models\SisaCutiTahunan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Facades\Gate;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,8 +26,12 @@ class AppServiceProvider extends ServiceProvider
      * Bootstrap any application services.
      */
     public function boot(): void
-    {
-        Carbon::setLocale('id');
+{
+    Carbon::setLocale('id');
+
+    Gate::define('access-approval-cuti', function (User $user) {
+        return $user->canAccessApprovalCuti();
+    });
         // $today = Carbon::now('Asia/Jakarta');
         // $currentYear = $today->year;
 

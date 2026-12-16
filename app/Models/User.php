@@ -204,6 +204,7 @@ public function canApproveFinalCuti(): bool
 /**
  * Memeriksa apakah user berhak mengakses halaman Approval Cuti.
  */
+
 public function canAccessApprovalCuti(): bool
 {
     if ($this->canApproveFinalCuti()) {
@@ -215,8 +216,9 @@ public function canAccessApprovalCuti(): bool
     }
 
     return \Illuminate\Support\Facades\DB::table('pengaturan_atasan_cutis as pac')
+        ->join('master_jabatan as mj', 'mj.katjab_id', '=', 'pac.approver_jabatan_id')
         ->where('pac.aktif', 1)
-        ->where('pac.approver_jabatan_id', $this->jabatan_id)
+        ->where('mj.id', $this->jabatan_id)
         ->where(function ($query) {
             $query->whereNull('pac.approver_unit_id')
                 ->orWhere('pac.approver_unit_id', $this->unit_id);
@@ -231,6 +233,7 @@ public function canAccessApprovalCuti(): bool
         })
         ->exists();
 }
+
     public function absen()
     {
         return $this->hasMany(Absen::class, 'user_id');

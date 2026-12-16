@@ -34,6 +34,11 @@ blade
                         <livewire:side-link href="/dashboard" title="Home"
                             icon="fa-solid fa-house" />
 
+                        @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
+                            <livewire:side-link href="/approvalcuti" title="Approve Cuti"
+                                icon="fa-solid fa-calendar-check" />
+                        @endif
+
                         <livewire:side-link title="Aktivitas Kerja"
                             icon="fa-solid fa-user"
                             :child="array_filter([
@@ -48,12 +53,13 @@ blade
                                             ['title' => 'Cuti', 'href' => route('pengajuan.index', 'cuti')],
                                             ['title' => 'Izin', 'href' => route('pengajuan.index', 'ijin')],
                                             ['title' => 'Peringatan', 'href' => '/peringatan'],
-                                            auth()->user()->can('approval-cuti')
+                                            (auth()->user()->can('approval-cuti') || auth()->user()->id === 2)
                                                 ? ['title' => 'Approval', 'href' => '/riwayatapproval']
                                                 : null,
                                         ],
                                     ]
                                     : null,
+
                                 auth()->user()->can('absen')
                                     ? [
                                         'title' => 'Absensi',
@@ -185,6 +191,13 @@ blade
 
                                     auth()->user()->can('view-kepegawaian')
                                         ? [
+                                            'title' => 'Urutan Approval Cuti',
+                                            'href' => '/pengurutan-approval-cuti',
+                                        ]
+                                        : null,
+
+                                    auth()->user()->can('view-kepegawaian')
+                                        ? [
                                             'title' => 'Riwayat',
                                             'href' => '/#',
                                             'child' => [
@@ -241,6 +254,11 @@ blade
                 <livewire:side-link href="/dashboard" title="Home"
                     icon="fa-solid fa-house" />
 
+                @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
+                    <livewire:side-link href="/approvalcuti" title="Approve Cuti"
+                        icon="fa-solid fa-calendar-check" />
+                @endif
+
                 <livewire:side-link title="Aktivitas Kerja"
                     icon="fa-solid fa-user"
                     :child="array_filter([
@@ -255,12 +273,13 @@ blade
                                     ['title' => 'Cuti', 'href' => route('pengajuan.index', 'cuti')],
                                     ['title' => 'Izin', 'href' => route('pengajuan.index', 'ijin')],
                                     ['title' => 'Peringatan', 'href' => '/peringatan'],
-                                    auth()->user()->can('approval-cuti')
+                                    (auth()->user()->can('approval-cuti') || auth()->user()->id === 2)
                                         ? ['title' => 'Approval', 'href' => '/riwayatapproval']
                                         : null,
                                 ],
                             ]
                             : null,
+
                         auth()->user()->can('absen')
                             ? [
                                 'title' => 'Absensi',
@@ -367,10 +386,6 @@ blade
 
                             auth()->user()->can('view-kenaikan')
                                 ? ['title' => 'Kenaikan', 'href' => '/kenaikan']
-                                : null,
-
-                            auth()->user()->can('approval-cuti')
-                                ? ['title' => 'Approval Cuti', 'href' => '/approvalcuti']
                                 : null,
 
                             auth()->user()->can('approval-cuti')
