@@ -189,17 +189,13 @@ class User extends Authenticatable
         return $this->belongsTo(UnitKerja::class, 'unit_id');
     }
 
-   /**
- * Memeriksa hak khusus untuk persetujuan akhir cuti.
- */
-public function canApproveFinalCuti(): bool
-{
-    return $this->hasAnyRole([
-        'Super Admin',
-        'Kepala Seksi Kepegawaian',
-        'Staf Kepegawaian',
-    ]);
-}
+    /**
+     * Memeriksa hak khusus untuk persetujuan akhir cuti.
+     */
+    public function canApproveFinalCuti(): bool
+    {
+        return $this->isKepegawaian();
+    }
 
 /**
  * Memeriksa apakah user berhak mengakses halaman Approval Cuti.

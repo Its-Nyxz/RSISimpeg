@@ -181,11 +181,13 @@ blade
                                         ? [
                                             'title' => 'Approvals',
                                             'href' => '/#',
-                                            'child' => [
-                                                ['title' => 'Cuti', 'href' => '/approvalcuti'],
+                                            'child' => array_filter([
+                                                auth()->user()->can('access-approval-cuti')
+                                                    ? ['title' => 'Cuti', 'href' => '/approvalcuti']
+                                                    : null,
                                                 ['title' => 'Izin', 'href' => '/approvalizin'],
                                                 ['title' => 'Tukar Jadwal', 'href' => '/approvaltukar'],
-                                            ],
+                                            ]),
                                         ]
                                         : null,
 
