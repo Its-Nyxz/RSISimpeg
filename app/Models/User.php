@@ -203,7 +203,7 @@ class User extends Authenticatable
 
 public function canAccessApprovalCuti(): bool
 {
-    if ($this->canApproveFinalCuti()) {
+    if ($this->canApproveFinalCuti() || $this->can('approval-cuti')) {
         return true;
     }
 
