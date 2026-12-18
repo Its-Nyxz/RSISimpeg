@@ -11,11 +11,6 @@ use App\Models\MasterJatahCuti;
 use App\Models\Shift;
 use App\Models\JadwalAbsensi;
 use App\Models\Absen;
-use App\Models\StatusCuti;
-use App\Models\RiwayatApproval;
-use App\Models\User;
-use App\Notifications\UserNotification;
-use Illuminate\Support\Facades\Notification;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -38,14 +33,9 @@ class DataPengajuan extends Component
     {
         if ($tipe === 'cuti') {
             DB::transaction(function () use ($id) {
-                $cuti = CutiKaryawan::with(['jenisCuti', 'statusCuti'])
+                $cuti = CutiKaryawan::with('jenisCuti')
                     ->where('user_id', Auth::id())
                     ->findOrFail($id);
-
-                // Jangan memproses pembatalan dua kali.
-                if (in_array($cuti->statusCuti->nama_status ?? '', ['Dibatalkan', 'Ditolak'])) {
-                    abort(403, 'Pengajuan ini tidak dapat dibatalkan lagi.');
-                }
 
                 // Saldo hanya dikembalikan jika cuti sudah disetujui final.
                 if (
@@ -129,60 +119,11 @@ class DataPengajuan extends Component
                     }
                 }
 
-                // Simpan status sebelum dibatalkan.
-$statusSebelumnya = $cuti->status_cuti_id;
-
-// Ubah status menjadi Dibatalkan, bukan menghapus data.
-$statusBatal = StatusCuti::firstOrCreate([
-    'nama_status' => 'Dibatalkan',
-]);
-
-$cuti->update([
-    'status_cuti_id' => $statusBatal->id,
-]);
-
-// Catat pembatalan oleh karyawan.
-RiwayatApproval::create([
-    'cuti_id' => $cuti->id,
-    'approver_id' => null,
-    'status_approval' => 'dibatalkan',
-    'catatan' => 'Dibatalkan oleh karyawan pemohon.',
-    'approve_at' => now(),
-]);
-
-// Siapkan penerima notifikasi.
-$penerima = collect();
-
-// Beri tahu atasan yang ditugaskan.
-if ($cuti->approver_user_id) {
-    $atasan = User::find($cuti->approver_user_id);
-
-    if ($atasan) {
-        $penerima->push($atasan);
-    }
-}
-
-// Semua pembatalan juga diberitahukan kepada Kepegawaian.
-$penerima = $penerima->merge(
-    User::getKepegawaianUsers()
-);
-
-// Hindari notifikasi ganda.
-$penerima = $penerima->unique('id')->values();
-
-if ($penerima->isNotEmpty()) {
-    Notification::send(
-        $penerima,
-        new UserNotification(
-            'Karyawan ' . Auth::user()->name . ' telah membatalkan pengajuan cuti.',
-            '/approvalcuti'
-        )
-    );
-}
+                $cuti->delete();
             });
 
-           return redirect()->route('pengajuan.index', 'cuti')
-    ->with('success', 'Pengajuan cuti berhasil dibatalkan.');
+            return redirect()->route('pengajuan.index', 'cuti')
+                ->with('success', 'Pengajuan Cuti berhasil dihapus.');
         }
 
         if ($tipe === 'ijin') {
@@ -203,27 +144,6 @@ if ($penerima->isNotEmpty()) {
         abort(404);
     }
 
-public function hapusRiwayat($id)
-{
-    $cuti = CutiKaryawan::where('user_id', Auth::id())
-        ->whereNull('hidden_at')
-        ->findOrFail($id);
-
-    // Hanya pengajuan yang sudah dibatalkan yang boleh disembunyikan.
-    if (($cuti->statusCuti->nama_status ?? '') !== 'Dibatalkan') {
-        abort(403, 'Riwayat ini tidak dapat dihapus.');
-    }
-
-    $cuti->update([
-        'hidden_at' => now(),
-    ]);
-
-    $this->resetPage();
-
-    return redirect()->route('pengajuan.index', 'cuti')
-        ->with('success', 'Riwayat cuti berhasil dihapus.');
-}
-
     public function render()
     {
         $userId = Auth::id();
@@ -231,11 +151,9 @@ public function hapusRiwayat($id)
         switch ($this->tipe) {
             case 'cuti':
                 $this->judul = "List Pengajuan Cuti";
-              $dataPengajuan = CutiKaryawan::with('jenisCuti', 'statusCuti')
-                ->where('user_id', $userId)
-                ->whereNull('hidden_at')
-                ->orderBy('created_at', 'desc')
-                ->paginate(10);
+                $dataPengajuan = CutiKaryawan::with('jenisCuti', 'statusCuti')->where('user_id', $userId)
+                    ->orderBy('created_at', 'desc')
+                    ->paginate(10);
                 break;
 
             case 'ijin':
