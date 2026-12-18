@@ -2,11 +2,14 @@
 
 namespace App\Livewire;
 
+use Carbon\Carbon;
 use App\Models\User;
 use Livewire\Component;
 use App\Models\Potongan;
 use App\Models\GajiBruto;
+use App\Models\UnitKerja;
 use App\Models\MasterPotongan;
+use Illuminate\Support\Facades\DB;
 
 class DetailKeuangan extends Component
 {
@@ -16,11 +19,20 @@ class DetailKeuangan extends Component
     public $bulan, $tahun;
     public $dynamicPotongans = [];
 
+    // State modal Split Unit Tukin (rotasi unit dalam satu bulan)
+    public bool $showSplitModal = false;
+    public array $splitSegments = [];
+    public $splitPendapatanRs = 0;
+    public $splitKpi = 0;
+    public $splitPotonganTukin = 0;
+    public array $unitOptions = [];
+
     public function mount(User $user)
     {
         $this->user = $user;
         $this->bulan = now()->month;
         $this->tahun = now()->year;
+        $this->unitOptions = UnitKerja::orderBy('nama')->pluck('nama')->values()->toArray();
         $this->loadData();
     }
 
@@ -97,6 +109,207 @@ class DetailKeuangan extends Component
     public function getTotalPotonganProperty()
     {
         return collect($this->dynamicPotongans)->sum();
+    }
+
+    public function getDaysInPeriodProperty(): int
+    {
+        return Carbon::createFromDate((int) $this->tahun, (int) $this->bulan, 1)->daysInMonth;
+    }
+
+    public function getSplitPreviewProperty(): array
+    {
+        return GajiBruto::calculateSplitTukin(
+            $this->splitSegments,
+            (float) ($this->splitPendapatanRs ?: 0),
+            (float) ($this->splitKpi ?: 0),
+            $this->daysInPeriod,
+            (int) ($this->splitPotonganTukin ?: 0)
+        );
+    }
+
+    public function openSplitModal(): void
+    {
+        abort_unless(auth()->user()?->can('view-keuangan'), 403);
+
+        if (! $this->gajiBruto) {
+            return;
+        }
+
+        $this->resetErrorBag();
+        $this->splitPendapatanRs = (int) ($this->gajiBruto->nom_pendapatan_rs ?? 0);
+        $this->splitKpi = (float) ($this->gajiBruto->KPI ?? 0);
+        $this->splitPotonganTukin = (int) ($this->gajiBruto->potongan_tukin ?? 0);
+
+        $existing = $this->gajiBruto->tukin_splits;
+        if (! empty($existing)) {
+            $this->splitSegments = array_map(fn ($seg) => [
+                'unit' => (string) ($seg['unit'] ?? ''),
+                'hari' => (float) ($seg['hari'] ?? 0),
+                'persen_tukin' => (float) ($seg['persen_tukin'] ?? 0),
+            ], $existing);
+        } else {
+            $this->splitSegments = [
+                [
+                    'unit' => $this->user->unitKerja?->nama ?? '',
+                    'hari' => (float) ($this->gajiBruto->hari_aktif ?? $this->daysInPeriod),
+                    'persen_tukin' => (float) ($this->gajiBruto->prosentase_tukin ?? 0),
+                ],
+                [
+                    'unit' => '',
+                    'hari' => '',
+                    'persen_tukin' => '',
+                ],
+            ];
+        }
+
+        $this->showSplitModal = true;
+    }
+
+    public function closeSplitModal(): void
+    {
+        $this->showSplitModal = false;
+        $this->resetErrorBag();
+    }
+
+    public function addSplitRow(): void
+    {
+        $this->splitSegments[] = [
+            'unit' => '',
+            'hari' => '',
+            'persen_tukin' => '',
+        ];
+    }
+
+    public function removeSplitRow(int $index): void
+    {
+        if (count($this->splitSegments) <= 1) {
+            return;
+        }
+
+        unset($this->splitSegments[$index]);
+        $this->splitSegments = array_values($this->splitSegments);
+    }
+
+    public function saveSplitTukin(): void
+    {
+        abort_unless(auth()->user()?->can('view-keuangan'), 403);
+
+        if (! $this->gajiBruto) {
+            $this->addError('splitSegments', 'Data gaji bruto bulan ini belum tersedia.');
+            return;
+        }
+
+        $this->validate([
+            'splitPendapatanRs' => 'required|numeric|min:0',
+            'splitKpi' => 'required|numeric|min:0|max:200',
+            'splitPotonganTukin' => 'nullable|numeric|min:0',
+            'splitSegments' => 'required|array|min:1',
+            'splitSegments.*.unit' => 'required|string|max:120',
+            'splitSegments.*.hari' => 'required|numeric|gt:0',
+            'splitSegments.*.persen_tukin' => 'required|numeric|min:0',
+        ], [
+            'splitSegments.*.unit.required' => 'Nama unit/keterangan wajib diisi.',
+            'splitSegments.*.hari.required' => 'Jumlah hari wajib diisi.',
+            'splitSegments.*.hari.gt' => 'Jumlah hari harus lebih dari 0.',
+            'splitSegments.*.persen_tukin.required' => 'Prosentase Tukin wajib diisi.',
+        ]);
+
+        $daysInMonth = $this->daysInPeriod;
+        $totalHari = round(collect($this->splitSegments)->sum(fn ($seg) => (float) ($seg['hari'] ?? 0)), 2);
+
+        if ($totalHari > $daysInMonth) {
+            $this->addError(
+                'splitSegments',
+                "Total hari aktif ({$totalHari} hari) tidak boleh melebihi jumlah hari bulan ini ({$daysInMonth} hari)."
+            );
+            return;
+        }
+
+        DB::transaction(function () use ($daysInMonth) {
+            $bruto = GajiBruto::with(['potongan', 'netto'])
+                ->lockForUpdate()
+                ->findOrFail($this->gajiBruto->id);
+
+            $calc = GajiBruto::calculateSplitTukin(
+                $this->splitSegments,
+                (float) $this->splitPendapatanRs,
+                (float) $this->splitKpi,
+                $daysInMonth,
+                (int) round((float) ($this->splitPotonganTukin ?: 0))
+            );
+
+            $oldTukin = (int) ($bruto->nom_tukin_diterima ?? 0);
+            $newTukin = (int) $calc['nom_tukin_diterima'];
+            $newTotalBruto = max(0, (int) $bruto->total_bruto - $oldTukin + $newTukin);
+
+            $bruto->update([
+                'nom_pendapatan_rs' => (int) round((float) $this->splitPendapatanRs),
+                'KPI' => round((float) $this->splitKpi, 2),
+                'prosentase_tukin' => $calc['prosentase_tukin'],
+                'hari_aktif' => $calc['hari_aktif'],
+                'jumlah_hari_bulan' => $calc['jumlah_hari_bulan'],
+                'prosentase_hari_aktif' => $calc['prosentase_hari_aktif'],
+                'potongan_tukin_persen' => 0.0,
+                'potongan_tukin' => $calc['potongan_tukin'],
+                'split_unit_tukin' => $calc['segments'],
+                'nom_tukin_diterima' => $newTukin,
+                'total_bruto' => $newTotalBruto,
+            ]);
+
+            if ($bruto->netto) {
+                $totalPotongan = (int) $bruto->potongan->sum('nominal');
+                $bruto->netto->update([
+                    'total_netto' => max(0, $newTotalBruto - $totalPotongan),
+                ]);
+            }
+        });
+
+        $this->showSplitModal = false;
+        $this->loadData();
+        session()->flash('success', 'Split unit Tukin berhasil disimpan dan Total Bruto telah diperbarui.');
+    }
+
+    public function resetSplitTukin(): void
+    {
+        abort_unless(auth()->user()?->can('view-keuangan'), 403);
+
+        if (! $this->gajiBruto) {
+            return;
+        }
+
+        DB::transaction(function () {
+            $bruto = GajiBruto::with(['potongan', 'netto'])
+                ->lockForUpdate()
+                ->findOrFail($this->gajiBruto->id);
+
+            $daysInMonth = $this->daysInPeriod;
+            $hariAktif = (float) ($bruto->hari_aktif ?? $daysInMonth);
+            $tukinSebelumPotongan = (float) $bruto->nom_pendapatan_rs
+                * ((float) $bruto->prosentase_tukin / 100)
+                * ((float) $bruto->KPI / 100)
+                * ($hariAktif / max(1, $daysInMonth));
+            $newTukin = (int) max(0, round($tukinSebelumPotongan - (int) ($bruto->potongan_tukin ?? 0)));
+
+            $oldTukin = (int) ($bruto->nom_tukin_diterima ?? 0);
+            $newTotalBruto = max(0, (int) $bruto->total_bruto - $oldTukin + $newTukin);
+
+            $bruto->update([
+                'split_unit_tukin' => null,
+                'nom_tukin_diterima' => $newTukin,
+                'total_bruto' => $newTotalBruto,
+            ]);
+
+            if ($bruto->netto) {
+                $totalPotongan = (int) $bruto->potongan->sum('nominal');
+                $bruto->netto->update([
+                    'total_netto' => max(0, $newTotalBruto - $totalPotongan),
+                ]);
+            }
+        });
+
+        $this->showSplitModal = false;
+        $this->loadData();
+        session()->flash('success', 'Rincian split unit Tukin dihapus.');
     }
 
     public function render()

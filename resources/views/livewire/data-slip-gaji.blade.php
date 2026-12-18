@@ -120,6 +120,21 @@
                                 <span>{{ $selectedSlip->bruto?->potongan_tukin_label }}</span>
                             </div>
                         @endif
+                        @if ($selectedSlip->bruto?->has_split_unit_tukin)
+                            <div class="pt-2 mt-1 border-t border-gray-200 space-y-1">
+                                <strong class="block text-xs text-amber-800">Rincian Split Unit Tukin</strong>
+                                @foreach ($selectedSlip->bruto->tukin_splits as $split)
+                                    <div class="flex justify-between text-xs text-gray-700 pl-2">
+                                        <span>
+                                            • {{ $split['unit'] }}
+                                            ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari —
+                                            {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
+                                        </span>
+                                        <span class="font-medium">Rp {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                     <div class="flex justify-between">
                         <strong>Tukin Diterima</strong>

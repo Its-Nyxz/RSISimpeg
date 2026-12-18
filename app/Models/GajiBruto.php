@@ -11,6 +11,10 @@ class GajiBruto extends Model
     protected $table = "gaji_bruto";
     protected $guarded = ['id'];
 
+    protected $casts = [
+        'split_unit_tukin' => 'array',
+    ];
+
     /**
      * Relasi ke User.
      */
@@ -66,5 +70,88 @@ class GajiBruto extends Model
         }
 
         return 'Rp 0';
+    }
+
+    /**
+     * Daftar segmen split unit tukin yang valid (jika ada).
+     */
+    public function getTukinSplitsAttribute(): array
+    {
+        $splits = $this->split_unit_tukin;
+
+        return is_array($splits) ? array_values($splits) : [];
+    }
+
+    /**
+     * Penanda apakah data gaji bruto memiliki rincian split unit tukin.
+     */
+    public function getHasSplitUnitTukinAttribute(): bool
+    {
+        return count($this->tukin_splits) > 0;
+    }
+
+    /**
+     * Hitung rekap Tukin dari beberapa segmen unit dalam satu bulan.
+     *
+     * @param  array<int, array<string, mixed>>  $segments
+     * @return array<string, mixed>
+     */
+    public static function calculateSplitTukin(
+        array $segments,
+        float $pendapatanRs,
+        float $kpi,
+        int $daysInMonth,
+        int $potonganTukin = 0
+    ): array {
+        $daysInMonth = max(1, $daysInMonth);
+        $pendapatanRs = max(0.0, $pendapatanRs);
+        $kpi = max(0.0, $kpi);
+        $potonganTukin = max(0, $potonganTukin);
+
+        $normalized = [];
+        $totalHari = 0.0;
+        $weightedPersenSum = 0.0;
+        $totalSebelumPotongan = 0.0;
+
+        foreach ($segments as $segment) {
+            $unit = trim((string) ($segment['unit'] ?? ''));
+            $hari = round(max(0.0, (float) ($segment['hari'] ?? 0)), 2);
+            $persenTukin = round(max(0.0, (float) ($segment['persen_tukin'] ?? 0)), 4);
+
+            $exactNominal = $pendapatanRs
+                * ($persenTukin / 100)
+                * ($kpi / 100)
+                * ($hari / $daysInMonth);
+
+            $normalized[] = [
+                'unit' => $unit,
+                'hari' => $hari,
+                'persen_tukin' => $persenTukin,
+                'nominal' => (int) round($exactNominal),
+            ];
+
+            $totalHari += $hari;
+            $weightedPersenSum += ($hari * $persenTukin);
+            $totalSebelumPotongan += $exactNominal;
+        }
+
+        $totalHari = round($totalHari, 2);
+        $weightedPersen = $totalHari > 0
+            ? round($weightedPersenSum / $totalHari, 4)
+            : 0.0;
+        $prosentaseHariAktif = round(($totalHari / $daysInMonth) * 100, 4);
+        $tukinSebelumPotongan = (int) round($totalSebelumPotongan);
+        $tukinDiterima = (int) max(0, round($totalSebelumPotongan - $potonganTukin));
+
+        return [
+            'segments' => $normalized,
+            'hari_aktif' => $totalHari,
+            'jumlah_hari_bulan' => $daysInMonth,
+            'prosentase_hari_aktif' => $prosentaseHariAktif,
+            'prosentase_tukin' => $weightedPersen,
+            'potongan_tukin' => $potonganTukin,
+            'tukin_sebelum_potongan' => $tukinSebelumPotongan,
+            'nom_tukin_diterima' => $tukinDiterima,
+        ];
     }
 }

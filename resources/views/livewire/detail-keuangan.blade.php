@@ -25,6 +25,22 @@
 
             <!-- Tombol-tombol dengan jarak -->
             <div class="flex items-center gap-2 mt-2 sm:mt-0">
+                <!-- Split Unit Tukin -->
+                @if ($gajiBruto)
+                    <div class="relative group">
+                        <button type="button" wire:click="openSplitModal"
+                            class="hidden sm:flex items-center px-5 py-2.5 text-sm rounded-lg font-medium bg-amber-100 text-amber-900 hover:bg-amber-500 hover:text-white transition">
+                            <i class="fa-solid fa-code-branch mr-2"></i>
+                            {{ $gajiBruto->has_split_unit_tukin ? 'Edit Split Unit Tukin' : 'Atur Split Unit Tukin' }}
+                        </button>
+                        <button type="button" wire:click="openSplitModal"
+                            class="sm:hidden p-3 rounded-lg bg-amber-100 text-amber-900 hover:bg-amber-500 hover:text-white transition"
+                            aria-label="Atur Split Unit Tukin">
+                            <i class="fa-solid fa-code-branch"></i>
+                        </button>
+                    </div>
+                @endif
+
                 <!-- Export PDF -->
                 <div class="relative group">
                     <a href="{{ route('detailkeuangan.export', [$user->id, $bulan, $tahun]) }}" target="_blank"
@@ -66,6 +82,12 @@
             </div>
         </div>
     </div>
+
+    @if (session()->has('success'))
+        <div class="mb-4 rounded-lg border border-success-300 bg-success-50 px-4 py-3 text-sm text-success-900">
+            {{ session('success') }}
+        </div>
+    @endif
 
     <!-- Slip Gaji dalam Card -->
     <x-card title="{{ $user->username ?? '-' }}" class="mb-6 text-success-900">
@@ -187,9 +209,46 @@
                                     <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>
                                 </div>
                                 @endif
+                                @if ($gajiBruto->has_split_unit_tukin)
+                                    <div class="pt-1.5 mt-1 border-t border-gray-200 space-y-1 text-left">
+                                        <div class="text-xs font-semibold text-amber-800">Rincian Split Unit Tukin:</div>
+                                        @foreach ($gajiBruto->tukin_splits as $split)
+                                            <div class="flex justify-between items-center text-xs text-gray-700 pl-2">
+                                                <span>
+                                                    • {{ $split['unit'] }}
+                                                    ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari —
+                                                    {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
+                                                </span>
+                                                <span class="font-medium">Rp {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}</span>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                                <div class="text-right pt-1">
+                                    <button type="button" wire:click="openSplitModal"
+                                        class="text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline">
+                                        <i class="fa-solid fa-code-branch mr-1"></i>
+                                        {{ $gajiBruto->has_split_unit_tukin ? 'Edit Split Unit Tukin' : 'Atur Split Unit Tukin' }}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
+            @endif
+            @if ($gajiBruto && $gajiBruto->has_split_unit_tukin)
+                <div class="w-full max-w-md mx-auto bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
+                    <div class="font-semibold mb-1">Rincian Split Unit Tukin:</div>
+                    @foreach ($gajiBruto->tukin_splits as $split)
+                        <div class="flex justify-between">
+                            <span>
+                                {{ $split['unit'] }}
+                                ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari —
+                                {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
+                            </span>
+                            <span class="font-medium">Rp {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}</span>
+                        </div>
+                    @endforeach
+                </div>
             @endif
             <!-- Total Bruto -->
             <div class="flex justify-between w-full max-w-md mx-auto mt-2">
@@ -236,4 +295,180 @@
         </div>
 
     </x-card>
+
+    {{-- Modal Atur Split Unit Tukin --}}
+    @if ($showSplitModal && $gajiBruto)
+        @php
+            $preview = $this->splitPreview;
+            $oldTukin = (int) ($gajiBruto->nom_tukin_diterima ?? 0);
+            $estimasiBruto = max(0, (int) ($gajiBruto->total_bruto ?? 0) - $oldTukin + (int) ($preview['nom_tukin_diterima'] ?? 0));
+        @endphp
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+            <div class="w-full max-w-3xl rounded-xl bg-white shadow-xl border border-gray-200 overflow-hidden my-8">
+                <div class="flex items-center justify-between px-6 py-4 bg-success-800 text-white">
+                    <div>
+                        <h3 class="text-lg font-bold">Atur Split Unit Tukin</h3>
+                        <p class="text-xs text-success-100">
+                            {{ $user->name }} — {{ \Carbon\Carbon::createFromDate((int) $tahun, (int) $bulan, 1)->locale('id')->translatedFormat('F Y') }}
+                            ({{ $this->daysInPeriod }} Hari)
+                        </p>
+                    </div>
+                    <button type="button" wire:click="closeSplitModal" class="text-white/80 hover:text-white">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveSplitTukin" class="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Pendapatan RS (Rp)</label>
+                            <input type="number" step="1" min="0" wire:model.live="splitPendapatanRs"
+                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-success-600">
+                            @error('splitPendapatanRs')
+                                <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">KPI (%)</label>
+                            <input type="number" step="0.1" min="0" max="200" wire:model.live="splitKpi"
+                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-success-600">
+                            @error('splitKpi')
+                                <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Potongan Tukin (Rp)</label>
+                            <input type="number" step="1" min="0" wire:model.live="splitPotonganTukin"
+                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-success-600">
+                            @error('splitPotonganTukin')
+                                <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="text-sm font-bold text-gray-800">Daftar Segmen Unit ({{ $this->daysInPeriod }} Hari Maksimal)</h4>
+                            <button type="button" wire:click="addSplitRow"
+                                class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-success-100 text-success-900 hover:bg-success-600 hover:text-white transition">
+                                <i class="fa-solid fa-plus mr-1"></i> Tambah Unit
+                            </button>
+                        </div>
+
+                        <datalist id="unitKerjaOptions">
+                            @foreach ($unitOptions as $unitName)
+                                <option value="{{ $unitName }}"></option>
+                            @endforeach
+                        </datalist>
+
+                        <div class="space-y-2">
+                            @foreach ($splitSegments as $idx => $seg)
+                                @php
+                                    $rowNominal = $preview['segments'][$idx]['nominal'] ?? 0;
+                                @endphp
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start p-3 rounded-lg border border-gray-200 bg-white">
+                                    <div class="sm:col-span-5">
+                                        <label class="block text-xs font-medium text-gray-600 mb-1">Unit / Keterangan</label>
+                                        <input type="text" list="unitKerjaOptions" wire:model.live="splitSegments.{{ $idx }}.unit"
+                                            placeholder="Misal: Dialisis"
+                                            class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-success-600">
+                                        @error("splitSegments.{$idx}.unit")
+                                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-medium text-gray-600 mb-1">Hari</label>
+                                        <input type="number" step="0.5" min="0.5" max="{{ $this->daysInPeriod }}"
+                                            wire:model.live="splitSegments.{{ $idx }}.hari" placeholder="22"
+                                            class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-success-600">
+                                        @error("splitSegments.{$idx}.hari")
+                                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-medium text-gray-600 mb-1">% Tukin</label>
+                                        <input type="number" step="0.0001" min="0"
+                                            wire:model.live="splitSegments.{{ $idx }}.persen_tukin" placeholder="0.0964"
+                                            class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:ring-2 focus:ring-success-600">
+                                        @error("splitSegments.{$idx}.persen_tukin")
+                                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-xs font-medium text-gray-600 mb-1">Hasil</label>
+                                        <div class="px-2 py-1.5 text-sm font-semibold text-gray-800 bg-gray-50 rounded border border-gray-200 text-right">
+                                            Rp {{ number_format($rowNominal, 0, ',', '.') }}
+                                        </div>
+                                    </div>
+                                    <div class="sm:col-span-1 flex sm:justify-end sm:pt-6">
+                                        @if (count($splitSegments) > 1)
+                                            <button type="button" wire:click="removeSplitRow({{ $idx }})"
+                                                class="px-2.5 py-1.5 text-xs rounded-lg bg-red-50 text-red-700 hover:bg-red-600 hover:text-white transition"
+                                                title="Hapus baris">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        @error('splitSegments')
+                            <p class="text-xs text-red-600 mt-2 font-medium">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div class="rounded-lg bg-success-50 border border-success-200 p-4 space-y-1.5 text-sm">
+                        <div class="flex justify-between">
+                            <span class="text-gray-700">Total Hari Aktif</span>
+                            <span class="font-semibold {{ ($preview['hari_aktif'] ?? 0) > $this->daysInPeriod ? 'text-red-600' : 'text-gray-900' }}">
+                                {{ rtrim(rtrim(number_format((float) ($preview['hari_aktif'] ?? 0), 2, ',', '.'), '0'), ',') }} / {{ $this->daysInPeriod }} hari
+                            </span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-700">Prosentase Tukin Rata-rata Tertimbang</span>
+                            <span class="font-semibold text-gray-900">{{ number_format((float) ($preview['prosentase_tukin'] ?? 0), 4, ',', '.') }}%</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-700">Subtotal Tukin (Sebelum Potongan)</span>
+                            <span class="font-semibold text-gray-900">Rp {{ number_format((int) ($preview['tukin_sebelum_potongan'] ?? 0), 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-700">Potongan Tukin</span>
+                            <span class="font-semibold text-red-700">- Rp {{ number_format((int) ($preview['potongan_tukin'] ?? 0), 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between pt-2 border-t border-success-200 font-bold text-success-900">
+                            <span>Estimasi Tukin Diterima</span>
+                            <span>Rp {{ number_format((int) ($preview['nom_tukin_diterima'] ?? 0), 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between font-bold text-success-900">
+                            <span>Estimasi Total Bruto Baru</span>
+                            <span>Rp {{ number_format($estimasiBruto, 0, ',', '.') }}</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-200">
+                        <div>
+                            @if ($gajiBruto->has_split_unit_tukin)
+                                <button type="button" wire:click="resetSplitTukin"
+                                    class="px-4 py-2 text-sm rounded-lg font-medium bg-red-100 text-red-800 hover:bg-red-600 hover:text-white transition">
+                                    Hapus Rincian Split
+                                </button>
+                            @endif
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" wire:click="closeSplitModal"
+                                class="px-4 py-2 text-sm rounded-lg font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 transition">
+                                Batal
+                            </button>
+                            <button type="submit"
+                                class="px-5 py-2 text-sm rounded-lg font-semibold bg-success-700 text-white hover:bg-success-800 transition">
+                                Simpan Split Unit
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 </div>

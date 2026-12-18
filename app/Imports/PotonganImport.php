@@ -169,6 +169,7 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
                     'prosentase_hari_aktif'  => $prosentase_hari_aktif,
                     'potongan_tukin_persen'  => $potongan_tukin_persen,
                     'potongan_tukin'         => $potongan_tukin,
+                    'split_unit_tukin'       => null,
                     'nom_tukin_diterima'     => $nom_tukin_diterima,
                     'total_bruto'            => $total_akhir_bruto,
                     'created_at'             => now(),

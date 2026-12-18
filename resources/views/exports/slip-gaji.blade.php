@@ -212,6 +212,21 @@
             <td class="rp"></td>
             <td class="val center-val">{{ $slip->bruto?->hari_aktif_label ?? '-' }}</td>
         </tr>
+        @if ($slip->bruto?->has_split_unit_tukin)
+            @foreach ($slip->bruto->tukin_splits as $split)
+                <tr>
+                    <td class="label indent" style="padding-left: 28px; font-size: 10px; color: #333;">
+                        - {{ $split['unit'] }}
+                        ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari,
+                        {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
+                    </td>
+                    <td class="rp" style="font-size: 10px;">Rp</td>
+                    <td class="val" style="font-size: 10px;">
+                        {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}
+                    </td>
+                </tr>
+            @endforeach
+        @endif
         <tr>
             <td class="label indent">13 Potongan Tukin</td>
             <td class="rp">Rp</td>
