@@ -12,7 +12,6 @@ use App\Models\SisaCutiTahunan;
 use App\Models\TukarJadwal;
 use App\Models\UnitKerja;
 use App\Models\User;
-use App\Models\PengaturanAtasanCuti;
 use App\Notifications\UserNotification;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Notification;
@@ -213,57 +212,160 @@ public function perluFotoIzin(): bool
         }
     }
 
+    private function findNextApproversWithSkip($targetUser)
+    {
+        $targetUserRole = $targetUser->roles->first()->name ?? 'Staf';
+        $unitId = $targetUser->unit_id;
+        $parentUnitId = optional($targetUser->unitkerja)->parent_id;
 
-private function findNextApproversWithSkip($targetUser)
-{
-    $kategoriJabatanId = $targetUser->jabatan?->katjab_id;
+        // Khusus Manager: langsung ke Wadir dan Direktur
+        if ($targetUser->jabatan_id == 3) {
+            $wadir = User::where('jabatan_id', 2)->get();
+            $direktur = User::where('jabatan_id', 1)->get();
 
-    if (!$kategoriJabatanId) {
-        return collect();
+            return $wadir->merge($direktur);
+        }
+
+        // Khusus Wadir: langsung ke Direktur
+        if ($targetUser->jabatan_id == 2) {
+            return User::where('jabatan_id', 1)->get();
+        }
+
+        // Kepala Seksi Kepegawaian dan Keuangan ke Manager
+        if (in_array($targetUserRole, [
+            'Kepala Seksi Kepegawaian',
+            'Kepala Seksi Keuangan',
+            'Kepala Seksi',
+        ])) {
+            return User::whereHas(
+                'roles',
+                fn ($q) => $q->where('name', 'Manager')
+            )->get();
+        }
+
+        // Staf Kepegawaian ke Kepala Seksi Kepegawaian
+        if (stripos($targetUserRole, 'Staf Kepegawaian') !== false) {
+            return User::whereHas(
+                'roles',
+                fn ($q) => $q->where('name', 'Kepala Seksi Kepegawaian')
+            )->get();
+        }
+
+        // Staf Keuangan ke Kepala Seksi Keuangan
+        if (stripos($targetUserRole, 'Staf Keuangan') !== false) {
+            return User::whereHas(
+                'roles',
+                fn ($q) => $q->where('name', 'Kepala Seksi Keuangan')
+            )->get();
+        }
+
+        // Hierarki umum
+        $approvalMap = [
+            'Staf' => [
+                'Kepala Ruang',
+                'Kepala Instalasi',
+                'Kepala Unit',
+                'Kepala Seksi',
+                'Manager',
+                'Wadir',
+                'Direktur',
+            ],
+            'Kepala Ruang' => [
+                'Kepala Instalasi',
+                'Kepala Unit',
+                'Kepala Seksi',
+            ],
+            'Kepala Instalasi' => ['Kepala Seksi'],
+            'Kepala Unit' => ['Kepala Seksi'],
+            'Kepala Seksi' => ['Manager'],
+            'Manager' => ['Wadir', 'Direktur'],
+            'Wadir' => ['Direktur'],
+            'Direktur' => [],
+        ];
+
+        $nextRoles = $approvalMap[$targetUserRole] ?? [];
+        $nextApprovers = collect();
+
+        foreach ($nextRoles as $role) {
+            $query = User::query();
+
+            if (in_array($role, [
+                'Kepala Ruang',
+                'Kepala Instalasi',
+                'Kepala Unit',
+                'Kepala Seksi',
+            ])) {
+                $query->where('unit_id', $unitId);
+            }
+
+            $users = $query->whereHas(
+                'roles',
+                fn ($q) => $q->where('name', $role)
+            )->get();
+
+            if ($targetUserRole === 'Staf' && $role === 'Kepala Ruang') {
+                if ($users->isNotEmpty()) {
+                    $nextApprovers = $users;
+                    break;
+                } elseif ($parentUnitId) {
+                    $users = User::where('unit_id', $parentUnitId)
+                        ->whereHas(
+                            'roles',
+                            fn ($q) => $q->where(
+                                'name',
+                                'Kepala Instalasi'
+                            )
+                        )
+                        ->get();
+
+                    if ($users->isNotEmpty()) {
+                        $nextApprovers = $users;
+                        break;
+                    }
+                }
+            }
+
+            if (
+                $targetUserRole === 'Kepala Ruang' &&
+                $role === 'Kepala Instalasi'
+            ) {
+                if ($parentUnitId) {
+                    $users = User::where('unit_id', $parentUnitId)
+                        ->whereHas(
+                            'roles',
+                            fn ($q) => $q->where(
+                                'name',
+                                'Kepala Instalasi'
+                            )
+                        )
+                        ->get();
+
+                    if ($users->isNotEmpty()) {
+                        $nextApprovers = $users;
+                        break;
+                    }
+                }
+            }
+
+            if ($users->isNotEmpty()) {
+                $nextApprovers = $users;
+                break;
+            }
+        }
+
+        // Fallback akhir: Kepegawaian
+        if ($nextApprovers->isEmpty()) {
+            $nextApprovers = User::whereHas(
+                'roles',
+                fn ($q) => $q->where(
+                    'name',
+                    'Kepala Seksi Kepegawaian'
+                )
+            )->get();
+        }
+
+        return $nextApprovers;
     }
-
-    $pengaturan = PengaturanAtasanCuti::query()
-        ->where('aktif', true)
-        ->whereHas('bawahan', function ($query) use ($targetUser, $kategoriJabatanId) {
-    $query->where('pemohon_jabatan_id', $kategoriJabatanId);
-
-    if ($targetUser->unit_id === null) {
-        $query->whereNull('pemohon_unit_id');
-    } else {
-        $query->where('pemohon_unit_id', $targetUser->unit_id);
-    }
-})
-        ->get();
-
-    if ($pengaturan->count() !== 1) {
-        return collect();
-    }
-
-    $aturan = $pengaturan->first();
-
-    $query = User::query()
-        ->whereHas('jabatan', function ($q) use ($aturan) {
-            $q->where('katjab_id', $aturan->approver_jabatan_id);
-        })
-        ->where('id', '!=', $targetUser->id);
-
-    if ($aturan->approver_unit_id !== null) {
-        $query->where('unit_id', $aturan->approver_unit_id);
-    }
-
-    $approvers = $query->get()
-        ->filter(
-            fn (User $approver) => $approver->canAccessApprovalCuti()
-        )
-        ->values();
-
-    if ($approvers->count() !== 1) {
-        return collect();
-    }
-
-    return $approvers;
-}
-
 
     public function save()
     {
@@ -307,33 +409,21 @@ private function findNextApproversWithSkip($targetUser)
 
             $unitKepegawaianId = 87;
 
-// Ambil ID status Dibatalkan.
-$statusBatalId = \App\Models\StatusCuti::where(
-    'nama_status',
-    'Dibatalkan'
-)->value('id');
+            // Validasi cuti ganda
+            $cekCutiSama = CutiKaryawan::where('user_id', $user->id)
+                ->where('tanggal_mulai', $this->tanggal_mulai)
+                ->exists();
 
-// Validasi bentrok tanggal cuti.
-$cekCutiSama = CutiKaryawan::where('user_id', $user->id)
-    ->whereNotIn('status_cuti_id', array_filter([
-        2, // Ditolak
-        $statusBatalId, // Dibatalkan
-    ]))
-    ->whereDate('tanggal_mulai', '<=', $this->tanggal_selesai)
-    ->whereDate('tanggal_selesai', '>=', $this->tanggal_mulai)
-    ->exists();
+            if ($cekCutiSama) {
+                $this->dispatch(
+                    'swal:modal',
+                    icon: 'error',
+                    title: 'Pengajuan Gagal',
+                    text: 'Anda sudah mengajukan cuti di tanggal tersebut.'
+                );
 
-if ($cekCutiSama) {
-    $this->dispatch(
-        'swal:modal',
-        icon: 'error',
-        title: 'Pengajuan Gagal',
-        text: 'Anda sudah memiliki pengajuan cuti pada rentang tanggal tersebut.'
-    );
-
-    return;
-}
-
+                return;
+            }
 
             if ($this->jenis_cuti_id == 1) {
                 if ($user->jenis_id != 1 || empty($user->jenis_id)) {
@@ -460,82 +550,104 @@ if ($cekCutiSama) {
                 );
             }
 
+            // Hitung jumlah hari cuti
+            $jumlah_hari = (
+                strtotime($this->tanggal_selesai) -
+                strtotime($this->tanggal_mulai)
+            ) / 86400 + 1;
 
-// Cari approver berdasarkan aturan konfigurasi
-$approvers = $this->findNextApproversWithSkip($user);
+            // Tentukan status default
+            $statusCuti = 3;
 
-// Pastikan hanya ada satu approver
-if ($approvers->count() !== 1) {
-    $this->dispatch(
-        'swal:modal',
-        icon: 'error',
-        title: 'Pengajuan Gagal',
-        text: 'Approver belum ditemukan atau aturan approval belum valid. Silakan hubungi Kepegawaian.'
-    );
+            // Kepala Instalasi langsung ke Menunggu Kepegawaian
+            if ($user->hasRole('Kepala Instalasi')) {
+                $statusCuti = 4;
+            }
 
-    return;
-}
+            // Simpan lampiran cuti hanya jika jenis cuti memerlukan foto
+            $buktiCuti = null;
 
-$approver = $approvers->first();
+            if ($perluFoto && $this->bukti_cuti instanceof TemporaryUploadedFile) {
+                $fileName = $this->bukti_cuti->store(
+                    'photos/bukti-cuti',
+                    'public'
+                );
 
-// Hitung jumlah hari cuti
-$jumlah_hari = (
-    strtotime($this->tanggal_selesai) -
-    strtotime($this->tanggal_mulai)
-) / 86400 + 1;
+                $buktiCuti = basename($fileName);
+            }
 
-// Simpan lampiran cuti jika diperlukan
-$buktiCuti = null;
+            // Simpan pengajuan cuti
+            $cuti = CutiKaryawan::create([
+                'user_id' => $user->id,
+                'jenis_cuti_id' => $this->jenis_cuti_id,
+                'status_cuti_id' => $statusCuti,
+                'kategori_cuti' => $this->kategori_cuti,
+                'tanggal_mulai' => $this->tanggal_mulai,
+                'tanggal_selesai' => $this->tanggal_selesai,
+                'jumlah_hari' => $jumlah_hari,
+                'keterangan' => $this->keterangan,
+            ]);
 
-if (
-    $perluFoto &&
-    $this->bukti_cuti instanceof TemporaryUploadedFile
-) {
-    $fileName = $this->bukti_cuti->store(
-        'photos/bukti-cuti',
-        'public'
-    );
+            // Simpan nama lampiran ke kolom bukti_cuti
+            if ($buktiCuti !== null) {
+                $cuti->bukti_cuti = $buktiCuti;
+                $cuti->save();
+            }
 
-    $buktiCuti = basename($fileName);
-}
+            // Cari approver berdasarkan hierarki
+            $approvers = $this->findNextApproversWithSkip($user);
 
-// Simpan pengajuan cuti
-$cuti = CutiKaryawan::create([
-    'user_id' => $user->id,
-    'jenis_cuti_id' => $this->jenis_cuti_id,
-    'status_cuti_id' => 3,
-    'approver_user_id' => $approver->id,
-    'kategori_cuti' => $this->kategori_cuti,
-    'tanggal_mulai' => $this->tanggal_mulai,
-    'tanggal_selesai' => $this->tanggal_selesai,
-    'jumlah_hari' => $jumlah_hari,
-    'keterangan' => $this->keterangan,
-    'bukti_cuti' => $buktiCuti,
-]);
+            // Keluarkan pemohon dan cek permission approver
+            $approvers = $approvers->filter(
+                function (User $u) use ($user, $unitKepegawaianId) {
+                    if ($u->id == $user->id) {
+                        return false;
+                    }
 
-// Buat pesan notifikasi
-$jenis_cuti = JenisCuti::find($this->jenis_cuti_id);
+                    if (
+                        $u->unit_id == $unitKepegawaianId &&
+                        ! $u->can('approval-cuti')
+                    ) {
+                        return false;
+                    }
 
-$message = 'Pengajuan Cuti <b>'.e($user->name).'</b> '.
-    'mulai <b>'.e($this->tanggal_mulai).
-    '</b> sampai <b>'.e($this->tanggal_selesai).'</b> '.
-    '('.e(optional($jenis_cuti)->nama_cuti ?? '-').') '.
-    'dengan keterangan: "'.e($this->keterangan).
-    '" membutuhkan persetujuan Anda.';
+                    return $u->can('approval-cuti');
+                }
+            );
 
-// Kirim notifikasi hanya kepada approver terpilih
-Notification::send(
-    $approver,
-    new UserNotification($message, '/approvalcuti')
-);
+            // Fallback ke Kepegawaian jika approver kosong
+            if ($approvers->isEmpty()) {
+                $approvers = User::getKepegawaianUsers()
+                    ->filter(
+                        fn (User $u) => $u->id != $user->id &&
+                            $u->can('approval-cuti')
+                    );
+            }
 
-session()->flash(
-    'success',
-    'Pengajuan cuti berhasil diajukan.'
-);
+            // Buat pesan notifikasi
+            $jenis_cuti = JenisCuti::find($this->jenis_cuti_id);
 
-return redirect()->route('pengajuan.index', 'cuti');
+            $message = 'Pengajuan Cuti <b>'.e($user->name).'</b> '.
+                'mulai <b>'.e($this->tanggal_mulai).
+                '</b> sampai <b>'.e($this->tanggal_selesai).'</b> '.
+                '('.e(optional($jenis_cuti)->nama_cuti ?? '-').') '.
+                'dengan keterangan: "'.e($this->keterangan).
+                '" membutuhkan persetujuan Anda.';
 
+            // Kirim notifikasi ke approver
+            if ($approvers->count() > 0) {
+                Notification::send(
+                    $approvers,
+                    new UserNotification($message, '/approvalcuti')
+                );
+            }
+
+            session()->flash(
+                'success',
+                'Pengajuan cuti berhasil diajukan.'
+            );
+
+            return redirect()->route('pengajuan.index', 'cuti');
         } elseif ($this->tipe === 'ijin') {
             // Foto wajib hanya untuk jenis izin di luar daftar tanpa foto
             $perluFotoIzin = $this->perluFotoIzin();

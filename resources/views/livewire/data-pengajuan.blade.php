@@ -74,75 +74,35 @@
                                 {{ is_null($pengajuan->is_approved) ? 'Menunggu' : ($pengajuan->is_approved ? 'Disetujui' : 'Ditolak') }}
                             </td>
                         @endif
-                       <td class="border border-gray-300 p-1.5 sm:p-3 sticky right-0 bg-white group-hover:bg-success-300 z-10 shadow-l">
-
-    @if ($tipe === 'cuti')
-        @php
-            $statusCuti = $pengajuan->statusCuti->nama_status ?? '';
-        @endphp
-
-        @if ($statusCuti === 'Dibatalkan')
-            <button
-                onclick="confirmAlert(
-                    'Apakah Anda yakin ingin menghapus riwayat cuti ini?',
-                    'Ya, Hapus Riwayat!',
-                    () => @this.call('hapusRiwayat', {{ $pengajuan->id }})
-                )"
-                class="text-red-700 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
-
-                <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
-
-                <div class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
-                    Hapus Riwayat Cuti
-                </div>
-            </button>
-
-        @elseif (in_array($statusCuti, ['Menunggu', 'Menunggu Kepegawaian', 'Disetujui']))
-            <button
-                onclick="confirmAlert(
-                    'Apakah Anda yakin ingin membatalkan pengajuan cuti ini?',
-                    'Ya, Batalkan!',
-                    () => @this.call('delete', {{ $pengajuan->id }}, 'cuti')
-                )"
-                class="text-success-900 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
-
-                <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
-
-                <div class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
-                    Batalkan Cuti
-                </div>
-            </button>
-
-        @else
-            -
-        @endif
-
-    @elseif ($tipe === 'ijin')
-        @if ($pengajuan->status_izin_id == 3)
-            <button
-                onclick="confirmAlert('Ingin menghapus data ini?', 'Ya, Hapus!', () => @this.call('delete', {{ $pengajuan->id }}, 'ijin'))"
-                class="text-success-900 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
-                <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
-                <div class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
-                    Hapus
-                </div>
-            </button>
-        @else
-            -
-        @endif
-
-    @elseif ($tipe === 'tukar_jadwal')
-        <button
-            onclick="confirmAlert('Ingin menghapus data ini?', 'Ya, Hapus!', () => @this.call('delete', {{ $pengajuan->id }}, 'tukar_jadwal'))"
-            class="text-success-900 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
-            <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
-            <div class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
-                Hapus
-            </div>
-        </button>
-    @endif
-
-</td>
+                        <td class="border border-gray-300 p-1.5 sm:p-3 sticky right-0 bg-white group-hover:bg-success-300 z-10 shadow-l">
+                            @if (!$tipe == 'tukar_jadwal')
+                                @if ($pengajuan->status_izin_id == 3 || $pengajuan->status_izin_id == 3)
+                                    <button
+                                        onclick="confirmAlert('Ingin menghapus data ini?', 'Ya, Hapus!', () => @this.call('delete', {{ $pengajuan->id }}, '{{ $this->tipe }}'))"
+                                        class="text-success-900 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
+                                        <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
+                                        <div id="tooltip-destroy-{{ $pengajuan->id }}"
+                                            class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
+                                            Hapus
+                                            <div class="tooltip-arrow" data-popper-arrow></div>
+                                        </div>
+                                    </button>
+                                @else
+                                    -
+                                @endif
+                            @else
+                                <button
+                                    onclick="confirmAlert('Ingin menghapus data ini?', 'Ya, Hapus!', () => @this.call('delete', {{ $pengajuan->id }}, '{{ $this->tipe }}'))"
+                                    class="text-success-900 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border hover:bg-slate-300 relative group bg-white/50">
+                                    <i class="fa-solid fa-trash text-xs sm:text-sm"></i>
+                                    <div id="tooltip-tukarjadwal-{{ $pengajuan->id }}"
+                                        class="absolute z-10 hidden group-hover:block bottom-full mb-2 px-3 py-2 text-xs sm:text-sm font-medium text-white bg-gray-900 rounded-lg shadow-md whitespace-nowrap right-0">
+                                        Hapus
+                                        <div class="tooltip-arrow" data-popper-arrow></div>
+                                    </div>
+                                </button>
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>

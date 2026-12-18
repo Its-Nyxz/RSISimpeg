@@ -190,40 +190,31 @@ class DataCuti extends Component
      * Load Data (for approval cuti - status 3,4)
      * ---------------------------------------------------------------- */
     public function loadData()
-{
-    $user = auth()->user();
+    {
+        $user = auth()->user();
 
-    if (!$user->canAccessApprovalCuti()) {
-        return CutiKaryawan::whereNull('id')->paginate(10);
+        if (! $user->can('approval-cuti')) {
+            return CutiKaryawan::whereNull('id')->paginate(10);
+        }
+
+        // Kepegawaian memproses status 4 (menunggu persetujuan final) & status 3 (staf langsung kepegawaian)
+        // Atasan Langsung (Kepala Ruang/Instalasi/Unit/Wadir) memproses status 3 (menunggu persetujuan atasan)
+        $statusIds = $this->isKepegawaian ? [3, 4] : [3];
+
+        $query = CutiKaryawan::with(['user.unitkerja', 'jenisCuti', 'statusCuti'])
+            ->whereIn('status_cuti_id', $statusIds)
+            ->where('user_id', '!=', $user->id);
+
+        $query = $this->applyFiltersCuti($query);
+
+        if ($this->isKepegawaian) {
+            return $query->orderByDesc('id')->paginate(10);
+        }
+
+        return $query->whereHas('user', function ($q) use ($user) {
+            $this->applyUnitAndHierarchyScope($q, $user);
+        })->orderByDesc('id')->paginate(10);
     }
-
-    $query = CutiKaryawan::with([
-        'user.unitkerja',
-        'jenisCuti',
-        'statusCuti'
-    ]);
-
-    if ($this->isKepegawaian) {
-        // Kepegawaian menangani tahap final dan pengajuan langsung.
-        $query->where(function ($q) use ($user) {
-            $q->where('status_cuti_id', 4)
-                ->orWhere(function ($sub) use ($user) {
-                    $sub->where('status_cuti_id', 3)
-                        ->whereNull('approver_user_id');
-                });
-        });
-    } else {
-        // Atasan hanya melihat pengajuan yang ditujukan kepadanya.
-        $query->where('status_cuti_id', 3)
-            ->where('approver_user_id', $user->id);
-    }
-
-    $query->where('user_id', '!=', $user->id);
-
-    $query = $this->applyFiltersCuti($query);
-
-    return $query->orderByDesc('id')->paginate(10);
-}
 
     /** ----------------------------------------------------------------
      * Load Users (for riwayat cuti list)
@@ -405,10 +396,6 @@ class DataCuti extends Component
                 ['sisa_cuti' => MasterJatahCuti::where('tahun', $tahunCuti)->value('jumlah_cuti') ?? 12]
             );
 
-            $userCuti = SisaCutiTahunan::whereKey($userCuti->id)
-                ->lockForUpdate()
-                ->first();
-
             if ($userCuti->cuti_tambahan >= $cuti->jumlah_hari) {
                 $userCuti->decrement('cuti_tambahan', $cuti->jumlah_hari);
 
@@ -439,10 +426,6 @@ class DataCuti extends Component
                 ['sisa_cuti' => $jatahTahunDepan]
             );
 
-            $userCuti = SisaCutiTahunan::whereKey($userCuti->id)
-                ->lockForUpdate()
-                ->first();
-
             if ($userCutiTahunDepan->sisa_cuti >= $cuti->jumlah_hari) {
                 $userCutiTahunDepan->decrement('sisa_cuti', $cuti->jumlah_hari);
 
@@ -469,10 +452,6 @@ class DataCuti extends Component
             ['sisa_cuti' => $jatahTahunIni]
         );
 
-        $userCuti = SisaCutiTahunan::whereKey($userCuti->id)
-            ->lockForUpdate()
-            ->first();
-
         $kebutuhan = $cuti->jumlah_hari;
         $saldoTahunIni = $userCuti->sisa_cuti;
 
@@ -492,10 +471,6 @@ class DataCuti extends Component
             ['user_id' => $cuti->user_id, 'tahun' => $tahunDepan],
             ['sisa_cuti' => $jatahTahunDepan]
         );
-
-        $userCutiTahunDepan = SisaCutiTahunan::whereKey($userCutiTahunDepan->id)
-            ->lockForUpdate()
-            ->first();
 
         if ($userCutiTahunDepan->sisa_cuti >= $kekurangan) {
             if ($dariTahunIni > 0) {
@@ -524,251 +499,186 @@ class DataCuti extends Component
     /** ----------------------------------------------------------------
      *  Approve Cuti
      *  ---------------------------------------------------------------- */
+    public function approveCuti($cutiId, $userId)
+    {
+        $user = auth()->user();
 
-public function approveCuti($cutiId, $userId)
-{
-    $user = auth()->user();
-
-    if (!$user->canAccessApprovalCuti()) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', 'Anda tidak memiliki izin untuk menyetujui cuti.');
-    }
-
-        return DB::transaction(function () use ($cutiId, $userId, $user) {
-
-    $cuti = CutiKaryawan::with(['user', 'jenisCuti'])
-    ->lockForUpdate()
-    ->find($cutiId);
-
-    if (!$cuti || $cuti->user_id != $userId) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', 'Pengajuan cuti tidak ditemukan.');
-    }
-
-    $targetUser = $cuti->user;
-
-    if (!$targetUser) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', 'Data pemohon tidak ditemukan.');
-    }
-
-    $isFinalApprover = $user->canApproveFinalCuti();
-
-    // Validasi kewenangan berdasarkan tahap approval.
-    if ($isFinalApprover) {
-        $bolehApprove = (
-            $cuti->status_cuti_id == 4 ||
-            (
-                $cuti->status_cuti_id == 3 &&
-                $cuti->approver_user_id === null
-            )
-        );
-    } else {
-        $bolehApprove = (
-            $cuti->status_cuti_id == 3 &&
-            (int) $cuti->approver_user_id === (int) $user->id
-        );
-    }
-
-    if (!$bolehApprove) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', 'Pengajuan ini bukan kewenangan Anda atau sudah diproses.');
-    }
-
-    $pesanTambahan = '';
-
-    // 1 = disetujui final, 4 = menunggu persetujuan final.
-    $cutiStatus = $isFinalApprover ? 1 : 4;
-
-    // Validasi dan pemotongan saldo hanya saat persetujuan final.
-    if (
-        $cutiStatus == 1 &&
-        $cuti->jenisCuti &&
-        strtolower($cuti->jenisCuti->nama_cuti) == 'cuti tahunan'
-    ) {
-        if ($targetUser->jenis_id != 1) {
-            if (empty($targetUser->jenis_id) && empty($targetUser->tmt_masuk) && empty($targetUser->tmt)) {
-                return redirect()->route('approvalcuti.index')
-                    ->with('error', 'Data jenis Karyawan & TMT belum terisi.');
-            }
-
-            if (empty($targetUser->jenis_id)) {
-                return redirect()->route('approvalcuti.index')
-                    ->with('error', 'Data jenis Karyawan belum terisi.');
-            }
-
-            if (empty($targetUser->tmt_masuk)) {
-                return redirect()->route('approvalcuti.index')
-                    ->with('error', 'Data TMT masuk belum terisi.');
-            }
-
-            if (empty($targetUser->tmt)) {
-                return redirect()->route('approvalcuti.index')
-                    ->with('error', 'Data TMT belum terisi.');
-            }
-        }
-
-        $potong = $this->potongSaldoCuti($cuti, $targetUser);
-
-        if (!$potong['success']) {
+        if (! $user->can('approval-cuti')) {
             return redirect()->route('approvalcuti.index')
-                ->with('error', $potong['message']);
+                ->with('error', 'Anda tidak memiliki izin untuk menyetujui cuti.');
         }
 
-        $pesanTambahan = $potong['pesan'] ?? '';
-    }
+        $cuti = CutiKaryawan::find($cutiId);
+        $targetUser = User::findOrFail($userId);
 
-    $cuti->update([
-        'status_cuti_id' => $cutiStatus,
-    ]);
-
-    // Jadwal diterapkan hanya setelah persetujuan final.
-    if ($cutiStatus == 1) {
-        $this->applyCutiToJadwal($cuti, $targetUser);
-    }
-
-    $statusText = $isFinalApprover
-        ? 'Disetujui Final'
-        : 'Disetujui (Menunggu Final)';
-
-    $message = "Pengajuan cuti Anda telah <span class='text-success-600 font-bold'>{$statusText}</span> oleh {$user->name}{$pesanTambahan}.";
-
-    Notification::send(
-        $targetUser,
-        new UserNotification($message, '/pengajuan/cuti')
-    );
-
-    if (!$isFinalApprover) {
-        $finalApprovers = User::getKepegawaianUsers();
-
-        if ($finalApprovers->count() > 0) {
-            $msg = "Pengajuan cuti atas nama {$targetUser->name} telah disetujui oleh {$user->name}, menunggu persetujuan final Kepegawaian.";
-
-            Notification::send(
-                $finalApprovers,
-                new UserNotification($msg, '/approvalcuti')
-            );
-        }
-    }
-
-    RiwayatApproval::create([
-        'cuti_id' => $cutiId,
-        'approver_id' => $user->id,
-        'status_approval' => $isFinalApprover
-            ? 'disetujui_final'
-            : 'disetujui_intermediate',
-        'approve_at' => now(),
-        'catatan' => null,
-    ]);
-$pesanPopup = $isFinalApprover
-    ? "Pengajuan cuti {$targetUser->name} berhasil disetujui secara final."
-    : "Pengajuan cuti {$targetUser->name} berhasil disetujui dan diteruskan ke Kepegawaian.";
-
-$this->dispatch('approval-success', message: $pesanPopup);
-
-$this->loadData();
-
-return null;
-});
-}
-    /** ----------------------------------------------------------------
-     *  Reject Cuti
-     *  ---------------------------------------------------------------- */
-
-
-public function rejectCuti($cutiId, $userId, $reason = null)
-{
-    $user = auth()->user();
-
-    if (!$user->canAccessApprovalCuti()) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', 'Anda tidak memiliki izin untuk menolak cuti.');
-    }
-
-    $hasil = DB::transaction(function () use ($cutiId, $userId, $user, $reason) {
-
-        $cuti = CutiKaryawan::with('user')
-            ->lockForUpdate()
-            ->find($cutiId);
-
-        if (!$cuti || (int) $cuti->user_id !== (int) $userId) {
-            return [
-                'success' => false,
-                'message' => 'Pengajuan cuti tidak ditemukan.',
-            ];
+        if (! $cuti) {
+            return redirect()->route('approvalcuti.index')
+                ->with('error', 'Pengajuan cuti tidak ditemukan.');
         }
 
-        $isFinalApprover = $user->canApproveFinalCuti();
+        $pesanTambahan = '';
 
-        if ($isFinalApprover) {
-            $bolehReject = (
-                $cuti->status_cuti_id == 4 ||
-                ($cuti->status_cuti_id == 3 && $cuti->approver_user_id === null)
-            );
-        } else {
-            $bolehReject = (
-                $cuti->status_cuti_id == 3 &&
-                (int) $cuti->approver_user_id === (int) $user->id
-            );
+        /** ------------------------------------------------------------
+         *  Jika user adalah Wadir/Direktur dan cuti dari Manager → Final
+         *  ------------------------------------------------------------ */
+        $approverIsPimpinan = $user->hasAnyRole(['Wadir', 'Direktur']) || in_array($user->jabatan_id, [1, 2]);
+        $targetIsManager = $cuti->user && ($cuti->user->jabatan_id == 3 || $cuti->user->hasRole('Manager'));
+
+        if ($approverIsPimpinan && $targetIsManager) {
+            $cutiStatus = 1; // Disetujui final
+
+            // 🔥 Validasi sisa jatah cuti (Tahunan atau Tambahan)
+            if ($cuti->jenisCuti && strtolower($cuti->jenisCuti->nama_cuti) == 'cuti tahunan') {
+                $potong = $this->potongSaldoCuti($cuti, $targetUser);
+
+                if (! $potong['success']) {
+                    $cuti->update(['status_cuti_id' => 2]);
+                    Notification::send($targetUser, new UserNotification(
+                        $potong['message'],
+                        '/pengajuan/cuti'
+                    ));
+
+                    return redirect()->route('approvalcuti.index')
+                        ->with('error', $potong['message']);
+                }
+
+                $pesanTambahan = $potong['pesan'] ?? '';
+            }
+
+            // ✅ Final approval
+            $cuti->update(['status_cuti_id' => $cutiStatus]);
+            $this->applyCutiToJadwal($cuti, $targetUser);
+            $jabatanLabel = $user->jabatan?->nama ?? ($user->hasRole('Direktur') ? 'Direktur' : 'Wadir');
+            $pesan = "Pengajuan cuti Anda telah <span class='text-success-600 font-bold'>Disetujui Final</span> oleh {$user->name} ({$jabatanLabel}){$pesanTambahan}.";
+            Notification::send($targetUser, new UserNotification($pesan, '/pengajuan/cuti'));
+
+            RiwayatApproval::create([
+                'cuti_id' => $cutiId,
+                'approver_id' => $user->id,
+                'status_approval' => 'disetujui_final_wadir_direktur',
+                'approve_at' => now(),
+                'catatan' => null,
+            ]);
+
+            return redirect()->route('approvalcuti.index')
+                ->with('success', "Cuti Manager telah disetujui final oleh Wadir/Direktur.{$pesanTambahan}");
         }
 
-        if (!$bolehReject) {
-            return [
-                'success' => false,
-                'message' => 'Pengajuan ini bukan kewenangan Anda atau sudah diproses.',
-            ];
+        /** ------------------------------------------------------------
+         *  Logika default (Manager, Kepala, Kepegawaian, dst)
+         *  ------------------------------------------------------------ */
+        $isFinalApprover = $user->isKepegawaian();
+
+        $cutiStatus = $isFinalApprover ? 1 : 4; // 1 = Final, 4 = Menunggu Final
+
+        // 🔥 Validasi jatah cuti (Tahunan atau Tambahan) jika final
+        if (
+            $cutiStatus == 1 &&
+            $cuti->jenisCuti &&
+            strtolower($cuti->jenisCuti->nama_cuti) == 'cuti tahunan'
+        ) {
+
+            if ($targetUser->jenis_id != 1 || empty($targetUser->jenis_id)) {
+                if (empty($targetUser->jenis_id) && empty($targetUser->tmt_masuk) && empty($targetUser->tmt)) {
+                    return redirect()->route('approvalcuti.index')
+                        ->with('error', 'Data jenis Karyawan & TMT belum terisi');
+                }
+                if (empty($targetUser->jenis_id)) {
+                    return redirect()->route('approvalcuti.index')
+                        ->with('error', 'Data jenis Karyawan belum terisi');
+                }
+                if (empty($targetUser->tmt_masuk)) {
+                    return redirect()->route('approvalcuti.index')
+                        ->with('error', 'Data TMT masuk belum terisi');
+                }
+                if (empty($targetUser->tmt)) {
+                    return redirect()->route('approvalcuti.index')
+                        ->with('error', 'Data TMT belum terisi');
+                }
+            }
+
+            $potong = $this->potongSaldoCuti($cuti, $targetUser);
+
+            if (! $potong['success']) {
+                $cuti->update(['status_cuti_id' => 2]);
+                Notification::send($targetUser, new UserNotification(
+                    $potong['message'],
+                    '/pengajuan/cuti'
+                ));
+
+                return redirect()->route('approvalcuti.index')
+                    ->with('error', $potong['message']);
+            }
+
+            $pesanTambahan = $potong['pesan'] ?? '';
         }
 
-        $targetUser = $cuti->user;
+        // 🔹 Update status cuti
+        $cuti->update(['status_cuti_id' => $cutiStatus]);
 
-        if (!$targetUser) {
-            return [
-                'success' => false,
-                'message' => 'Data pemohon tidak ditemukan.',
-            ];
+        // 🔹 Jika final → buat jadwal absen otomatis
+        if ($cutiStatus == 1) {
+            $this->applyCutiToJadwal($cuti, $targetUser);
         }
 
-        $cuti->update([
-            'status_cuti_id' => 2,
-        ]);
+        // 🔔 Notifikasi ke pemohon
+        $statusText = $isFinalApprover ? 'Disetujui Final' : 'Disetujui (Menunggu Final)';
+        $message = "Pengajuan cuti anda telah <span class='text-success-600 font-bold'>{$statusText}</span> oleh {$user->name}{$pesanTambahan}";
+        Notification::send($targetUser, new UserNotification($message, '/pengajuan/cuti'));
 
+        // 🔔 Jika belum final → notifikasi ke Kepegawaian
+        if (! $isFinalApprover) {
+            $finalApprovers = User::getKepegawaianUsers();
+
+            if ($finalApprovers->count() > 0) {
+                $msg = "Pengajuan cuti atas nama {$targetUser->name} telah disetujui oleh {$user->name}, menunggu persetujuan final Kepegawaian.";
+                Notification::send($finalApprovers, new UserNotification($msg, '/approvalcuti'));
+            }
+        }
+
+        // 🧾 Simpan riwayat approval
         RiwayatApproval::create([
             'cuti_id' => $cutiId,
             'approver_id' => $user->id,
-            'status_approval' => 'ditolak',
-            'catatan' => $reason,
+            'status_approval' => $isFinalApprover ? 'disetujui_final' : 'disetujui_intermediate',
             'approve_at' => now(),
+            'catatan' => null,
         ]);
 
-        $message = 'Pengajuan cuti Anda mulai ' .
-            $cuti->tanggal_mulai . ' sampai ' .
-            $cuti->tanggal_selesai .
-            ' dengan keterangan "' . $cuti->keterangan .
-            '" telah Ditolak oleh ' . $user->name .
-            '. Alasan: "' . ($reason ?? '-') . '"';
-
-        return [
-            'success' => true,
-            'targetUser' => $targetUser,
-            'message' => $message,
-        ];
-    });
-
-    if (!$hasil['success']) {
-        return redirect()->route('approvalcuti.index')
-            ->with('error', $hasil['message']);
+        return redirect()->route('approvalcuti.index')->with('success', "Cuti {$statusText}!");
     }
 
-    Notification::send(
-        $hasil['targetUser'],
-        new UserNotification($hasil['message'], '/pengajuan/cuti')
-    );
+    /** ----------------------------------------------------------------
+     *  Reject Cuti
+     *  ---------------------------------------------------------------- */
+    public function rejectCuti($cutiId, $userId, $reason = null)
+    {
+        $cuti = CutiKaryawan::find($cutiId);
+        $user = auth()->user();
 
-    return redirect()->route('approvalcuti.index')
-        ->with('success', 'Pengajuan cuti ditolak!');
-}
+        if ($cuti) {
+            $cuti->update(['status_cuti_id' => 2]);
+            $targetUser = User::find($userId);
 
+            $message = 'Pengajuan Cuti anda ('.$targetUser->name.') mulai '.
+                '<span class="font-bold">'.$cuti->tanggal_mulai.' sampai '.$cuti->tanggal_selesai.
+                '</span> dengan keterangan "'.$cuti->keterangan.
+                '" telah <span class="text-red-600 font-bold">Ditolak</span> oleh '.$user->name.
+                '. Alasan: "'.$reason.'"';
 
+            Notification::send($targetUser, new UserNotification($message, '/pengajuan/cuti'));
+
+            RiwayatApproval::create([
+                'cuti_id' => $cutiId,
+                'approver_id' => $user->id,
+                'status_approval' => 'ditolak',
+                'catatan' => $reason,
+                'approve_at' => now(),
+            ]);
+
+            return redirect()->route('approvalcuti.index')->with('success', 'Pengajuan cuti ditolak!');
+        }
+    }
 
     /** ----------------------------------------------------------------
      *  Batalkan Cuti (Bisa dilakukan oleh Super Admin / Atasan walau sudah disetujui)
