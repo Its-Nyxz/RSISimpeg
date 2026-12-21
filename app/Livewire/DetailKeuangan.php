@@ -25,6 +25,7 @@ class DetailKeuangan extends Component
     public $splitPendapatanRs = 0;
     public $splitKpi = 0;
     public $splitPotonganTukin = 0;
+    public $splitKeterangan = '';
     public array $unitOptions = [];
 
     public function mount(User $user)
@@ -113,7 +114,7 @@ class DetailKeuangan extends Component
 
     public function getDaysInPeriodProperty(): int
     {
-        return Carbon::createFromDate((int) $this->tahun, (int) $this->bulan, 1)->daysInMonth;
+        return GajiBruto::TUKIN_HARI_DIVISOR;
     }
 
     public function getSplitPreviewProperty(): array
@@ -138,7 +139,8 @@ class DetailKeuangan extends Component
         $this->resetErrorBag();
         $this->splitPendapatanRs = (int) ($this->gajiBruto->nom_pendapatan_rs ?? 0);
         $this->splitKpi = (float) ($this->gajiBruto->KPI ?? 0);
-        $this->splitPotonganTukin = (int) ($this->gajiBruto->potongan_tukin ?? 0);
+        $this->splitPotonganTukin = (int) $this->gajiBruto->potongan_tukin_sanksi;
+        $this->splitKeterangan = (string) ($this->gajiBruto->tukin_keterangan ?? '');
 
         $existing = $this->gajiBruto->tukin_splits;
         if (! empty($existing)) {
@@ -203,6 +205,7 @@ class DetailKeuangan extends Component
             'splitPendapatanRs' => 'required|numeric|min:0',
             'splitKpi' => 'required|numeric|min:0|max:200',
             'splitPotonganTukin' => 'nullable|numeric|min:0',
+            'splitKeterangan' => 'nullable|string|max:500',
             'splitSegments' => 'required|array|min:1',
             'splitSegments.*.unit' => 'required|string|max:120',
             'splitSegments.*.hari' => 'required|numeric|gt:0',
@@ -241,16 +244,19 @@ class DetailKeuangan extends Component
             $oldTukin = (int) ($bruto->nom_tukin_diterima ?? 0);
             $newTukin = (int) $calc['nom_tukin_diterima'];
             $newTotalBruto = max(0, (int) $bruto->total_bruto - $oldTukin + $newTukin);
+            $ketTrimmed = trim((string) ($this->splitKeterangan ?? ''));
 
             $bruto->update([
                 'nom_pendapatan_rs' => (int) round((float) $this->splitPendapatanRs),
                 'KPI' => round((float) $this->splitKpi, 2),
                 'prosentase_tukin' => $calc['prosentase_tukin'],
+                'nom_tukin_penerimaan' => $calc['nom_tukin_penerimaan'],
                 'hari_aktif' => $calc['hari_aktif'],
                 'jumlah_hari_bulan' => $calc['jumlah_hari_bulan'],
                 'prosentase_hari_aktif' => $calc['prosentase_hari_aktif'],
                 'potongan_tukin_persen' => 0.0,
-                'potongan_tukin' => $calc['potongan_tukin'],
+                'potongan_tukin' => $calc['potongan_tukin_total'],
+                'tukin_keterangan' => $ketTrimmed !== '' ? $ketTrimmed : null,
                 'split_unit_tukin' => $calc['segments'],
                 'nom_tukin_diterima' => $newTukin,
                 'total_bruto' => $newTotalBruto,
@@ -284,16 +290,18 @@ class DetailKeuangan extends Component
 
             $daysInMonth = $this->daysInPeriod;
             $hariAktif = (float) ($bruto->hari_aktif ?? $daysInMonth);
-            $tukinSebelumPotongan = (float) $bruto->nom_pendapatan_rs
-                * ((float) $bruto->prosentase_tukin / 100)
-                * ((float) $bruto->KPI / 100)
-                * ($hariAktif / max(1, $daysInMonth));
-            $newTukin = (int) max(0, round($tukinSebelumPotongan - (int) ($bruto->potongan_tukin ?? 0)));
+            $penerimaan = (int) round((float) $bruto->nom_pendapatan_rs * ((float) $bruto->prosentase_tukin / 100) * ((float) $bruto->KPI / 100));
+            $sanctionRp = (int) $bruto->potongan_tukin_sanksi;
+            $tukinSetelahHari = $penerimaan * ($hariAktif / max(1, $daysInMonth));
+            $newTukin = (int) max(0, round($tukinSetelahHari - $sanctionRp));
+            $totalPotonganRp = max(0, $penerimaan - $newTukin);
 
             $oldTukin = (int) ($bruto->nom_tukin_diterima ?? 0);
             $newTotalBruto = max(0, (int) $bruto->total_bruto - $oldTukin + $newTukin);
 
             $bruto->update([
+                'nom_tukin_penerimaan' => $penerimaan,
+                'potongan_tukin' => $totalPotonganRp,
                 'split_unit_tukin' => null,
                 'nom_tukin_diterima' => $newTukin,
                 'total_bruto' => $newTotalBruto,

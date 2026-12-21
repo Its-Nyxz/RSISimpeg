@@ -157,7 +157,7 @@
                 </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #e2efda; font-weight: bold;">
-                    =ROUND(MAX(0, (N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}*(Q{{ $currentRow }}/{{ $daysInMonth ?? 30 }}))-R{{ $currentRow }}), 0)
+                    =ROUND(MAX(0, (N{{ $currentRow }}*O{{ $currentRow }}*P{{ $currentRow }}*(IF(Q{{ $currentRow }}="",{{ $daysInMonth ?? 30 }},Q{{ $currentRow }})/{{ $daysInMonth ?? 30 }}))-R{{ $currentRow }}), 0)
                 </td>
 
                 <td style="border: 1px solid #000000; text-align: right; background-color: #fff2cc; font-weight: bold;">

@@ -208,7 +208,12 @@
             <td class="val center-val">{{ number_format($slip->bruto?->KPI ?? 0, 1, ',', '.') }}%</td>
         </tr>
         <tr>
-            <td class="label indent">12 Hari Aktif</td>
+            <td class="label indent">12 Penerimaan Tukin (Kotor)</td>
+            <td class="rp">Rp</td>
+            <td class="val">{{ number_format($slip->bruto?->penerimaan_tukin ?? 0, 0, ',', '.') }}</td>
+        </tr>
+        <tr>
+            <td class="label indent">13 Hari Aktif</td>
             <td class="rp"></td>
             <td class="val center-val">{{ $slip->bruto?->hari_aktif_label ?? '-' }}</td>
         </tr>
@@ -227,13 +232,22 @@
                 </tr>
             @endforeach
         @endif
+        @if (filled($slip->bruto?->tukin_keterangan))
+            <tr>
+                <td class="label indent" style="padding-left: 28px; font-size: 10px; color: #555;">
+                    Ket: {{ $slip->bruto->tukin_keterangan }}
+                </td>
+                <td class="rp"></td>
+                <td class="val"></td>
+            </tr>
+        @endif
         <tr>
-            <td class="label indent">13 Potongan Tukin</td>
+            <td class="label indent">14 Potongan Tukin</td>
             <td class="rp">Rp</td>
-            <td class="val">{{ number_format($slip->bruto?->potongan_tukin ?? 0, 0, ',', '.') }}</td>
+            <td class="val">{{ number_format($slip->bruto?->potongan_tukin_total ?? 0, 0, ',', '.') }}</td>
         </tr>
         <tr>
-            <td class="label indent">14 Tukin Diterima</td>
+            <td class="label indent">15 Tukin Diterima</td>
             <td class="rp">Rp</td>
             <td class="val">{{ number_format($slip->bruto?->nom_tukin_diterima ?? 0, 0, ',', '.') }}</td>
         </tr>

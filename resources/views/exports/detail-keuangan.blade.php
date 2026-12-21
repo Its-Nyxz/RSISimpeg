@@ -206,7 +206,12 @@
             <td class="val center-val">{{ number_format($gajiBruto->KPI ?? 0, 1, ',', '.') }}%</td>
         </tr>
         <tr>
-            <td class="label indent">12 Hari Aktif</td>
+            <td class="label indent">12 Penerimaan Tukin (Kotor)</td>
+            <td class="rp">Rp</td>
+            <td class="val">{{ number_format($gajiBruto->penerimaan_tukin ?? 0, 0, ',', '.') }}</td>
+        </tr>
+        <tr>
+            <td class="label indent">13 Hari Aktif</td>
             <td class="rp"></td>
             <td class="val center-val">{{ $gajiBruto->hari_aktif_label ?? '-' }}</td>
         </tr>
@@ -225,13 +230,22 @@
                 </tr>
             @endforeach
         @endif
+        @if (filled($gajiBruto?->tukin_keterangan))
+            <tr>
+                <td class="label indent" style="padding-left: 28px; font-size: 10px; color: #555;">
+                    Ket: {{ $gajiBruto->tukin_keterangan }}
+                </td>
+                <td class="rp"></td>
+                <td class="val"></td>
+            </tr>
+        @endif
         <tr>
-            <td class="label indent">13 Potongan Tukin</td>
+            <td class="label indent">14 Potongan Tukin</td>
             <td class="rp">Rp</td>
-            <td class="val">{{ number_format($gajiBruto->potongan_tukin ?? 0, 0, ',', '.') }}</td>
+            <td class="val">{{ number_format($gajiBruto->potongan_tukin_total ?? 0, 0, ',', '.') }}</td>
         </tr>
         <tr>
-            <td class="label indent">14 Tukin Diterima</td>
+            <td class="label indent">15 Tukin Diterima</td>
             <td class="rp">Rp</td>
             <td class="val">{{ number_format($gajiBruto->nom_tukin_diterima ?? 0, 0, ',', '.') }}</td>
         </tr>

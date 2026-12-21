@@ -45,8 +45,25 @@
                             <i class="fas fa-file-import mr-2"></i>Import
                         </button>
                     </div>
+
+                    <div class="flex items-center gap-2">
+                        <input type="file" wire:model="fileTukin" class="hidden" id="uploadFileTukin" accept=".xlsx,.xls">
+                        <button type="button" onclick="document.getElementById('uploadFileTukin').click();"
+                            class="flex items-center px-4 py-2.5 text-sm font-medium rounded-lg bg-emerald-100 text-emerald-900 hover:bg-emerald-600 hover:text-white transition">
+                            <i class="fas fa-file-excel mr-2"></i>Import Tukin
+                        </button>
+                    </div>
+
+                    <a href="{{ route('keuangan.tukin.export', ['bulan' => $bulan, 'tahun' => $tahun, 'unit' => is_array($selectedUnit) ? ($selectedUnit[0]['id'] ?? '') : $selectedUnit, 'jenis' => $selectedJenisKaryawan, 'keyword' => $search]) }}"
+                        class="flex items-center px-4 py-2.5 text-sm font-medium rounded-lg bg-teal-100 text-teal-900 hover:bg-teal-600 hover:text-white transition">
+                        <i class="fas fa-download mr-2"></i>Export Tukin
+                    </a>
                 @endif
             </div>
+
+            @error('fileTukin')
+                <div class="mb-3 text-sm text-red-600 font-medium">{{ $message }}</div>
+            @enderror
 
             @if ($file)
                 <div class="flex items-center gap-2 mb-4 p-2 bg-success-50 rounded-lg border border-success-200 w-fit">
@@ -59,6 +76,23 @@
                     </button>
 
                     <button type="button" wire:click="$set('file', null)" wire:loading.remove wire:target="import"
+                        class="text-red-500">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
+                </div>
+            @endif
+
+            @if ($fileTukin)
+                <div class="flex items-center gap-2 mb-4 p-2 bg-emerald-50 rounded-lg border border-emerald-200 w-fit">
+                    <span class="text-sm text-emerald-800 font-medium">File Tukin: {{ $fileTukin->getClientOriginalName() }}</span>
+
+                    <button type="button" wire:click="importTukin" wire:loading.attr="disabled"
+                        class="text-xs bg-emerald-600 text-white px-3 py-1 rounded hover:bg-emerald-700 disabled:opacity-50">
+                        <span wire:loading.remove wire:target="importTukin">Submit Tukin</span>
+                        <span wire:loading wire:target="importTukin">Memproses Tukin...</span>
+                    </button>
+
+                    <button type="button" wire:click="$set('fileTukin', null)" wire:loading.remove wire:target="importTukin"
                         class="text-red-500">
                         <i class="fas fa-times-circle"></i>
                     </button>

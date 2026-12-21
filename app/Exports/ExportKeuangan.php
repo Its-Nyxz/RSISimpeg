@@ -5,6 +5,7 @@ namespace App\Exports;
 use Carbon\Carbon;
 use App\Models\User;
 use App\Models\Potongan;
+use App\Models\GajiBruto;
 use App\Models\MasterPotongan;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -193,7 +194,7 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
         // })->values();
         $masterPotongans = MasterPotongan::aktifTerurut()->get();
 
-        $daysInMonth = Carbon::createFromDate($this->tahun, $this->bulan, 1)->daysInMonth;
+        $daysInMonth = GajiBruto::TUKIN_HARI_DIVISOR;
 
         $users->each(function ($user) use ($masterPotongans, $daysInMonth) {
             $bruto = $user->gajiBruto->first();
@@ -215,13 +216,14 @@ class ExportKeuanganSheet implements FromView, WithTitle, ShouldAutoSize, WithEv
             $user->nom_pendapatan_rs = $bruto?->nom_pendapatan_rs ?? 0;
             $user->prosentase_tukin = $bruto?->prosentase_tukin ? (($bruto->prosentase_tukin > 1) ? $bruto->prosentase_tukin / 100 : $bruto->prosentase_tukin) : 0;
             $user->KPI = $bruto?->KPI ? (($bruto->KPI > 1) ? $bruto->KPI / 100 : $bruto->KPI) : 0;
-            if ($bruto && $bruto->hari_aktif !== null && $bruto->jumlah_hari_bulan) {
+            if ($bruto && $bruto->hari_aktif !== null) {
+                $pembagi = (int) ($bruto->jumlah_hari_bulan ?: $daysInMonth);
                 $hariFmt = rtrim(rtrim(number_format((float) $bruto->hari_aktif, 2, '.', ''), '0'), '.');
-                $user->hari_aktif_display = "{$hariFmt}/{$bruto->jumlah_hari_bulan}";
+                $user->hari_aktif_display = "{$hariFmt}/{$pembagi}";
             } else {
                 $user->hari_aktif_display = "{$daysInMonth}/{$daysInMonth}";
             }
-            $user->potongan_tukin = (int) ($bruto?->potongan_tukin ?? 0);
+            $user->potongan_tukin = (int) ($bruto?->potongan_tukin_total ?? 0);
             $user->nom_tukin_diterima = $bruto?->nom_tukin_diterima ?? 0;
 
             $user->total_bruto = $bruto?->total_bruto ?? 0;

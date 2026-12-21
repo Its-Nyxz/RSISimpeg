@@ -11,6 +11,7 @@ use Livewire\WithPagination;
 use App\Models\JenisKaryawan;
 use Livewire\WithFileUploads;
 use App\Imports\PotonganImport;
+use App\Imports\TukinImport;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\JadwalTemplateExport;
 use App\Exports\PotonganTemplateExport;
@@ -31,6 +32,7 @@ class DataKeuangan extends Component
     public $tahun;
     public $importFile;
     public $file;
+    public $fileTukin;
     protected $listeners = ['openGenerateModal' => '$refresh'];
 
     public function mount()
@@ -141,6 +143,34 @@ class DataKeuangan extends Component
             return redirect()->route('keuangan.index')->with('success', 'Data Potongan berhasil dimasukan');
         } catch (\Exception $e) {
             return redirect()->route('keuangan.index')->with('error', 'Terjadi Kesalahan');
+        }
+    }
+
+    public function importTukin()
+    {
+        $this->validate([
+            'fileTukin' => 'required|mimes:xlsx,xls|max:5120',
+        ], [
+            'fileTukin.required' => 'Silakan pilih file Excel Tukin terlebih dahulu.',
+            'fileTukin.mimes' => 'Format file harus .xlsx atau .xls.',
+        ]);
+
+        try {
+            $importer = new TukinImport((int) $this->bulan, (int) $this->tahun);
+            Excel::import($importer, $this->fileTukin->getRealPath());
+            $this->reset('fileTukin');
+
+            $summary = $importer->summary;
+            $msg = "Import Excel Tukin berhasil ({$summary->imported} karyawan diperbarui).";
+            if (! empty($summary->unmatched)) {
+                $previewUnmatched = implode(', ', array_slice($summary->unmatched, 0, 5));
+                $extra = count($summary->unmatched) > 5 ? ' dll.' : '';
+                $msg .= ' Nama tidak cocok (' . count($summary->unmatched) . "): {$previewUnmatched}{$extra}";
+            }
+
+            return redirect()->route('keuangan.index')->with('success', $msg);
+        } catch (\Throwable $e) {
+            return redirect()->route('keuangan.index')->with('error', 'Gagal import Tukin: ' . $e->getMessage());
         }
     }
 

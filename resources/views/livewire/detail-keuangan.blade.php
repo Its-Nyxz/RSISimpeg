@@ -203,11 +203,21 @@
                                     <span>Pendapatan RS (Dasar Tukin):</span>
                                     <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->nom_pendapatan_rs ?? 0, 0, ',', '.') }}</span>
                                 </div>
-                                @if(($gajiBruto->potongan_tukin ?? 0) > 0)
+                                <div class="flex justify-between items-center text-xs text-gray-600">
+                                    <span>Penerimaan Tukin (Kotor):</span>
+                                    <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->penerimaan_tukin, 0, ',', '.') }}</span>
+                                </div>
+                                @if($gajiBruto->potongan_tukin_total > 0)
                                 <div class="flex justify-between items-center text-xs text-red-600">
                                     <span>Potongan Tukin:</span>
                                     <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>
                                 </div>
+                                @endif
+                                @if (filled($gajiBruto->tukin_keterangan))
+                                    <div class="flex justify-between items-start gap-2 text-xs text-gray-600">
+                                        <span>Keterangan:</span>
+                                        <span class="font-medium text-right text-gray-800">{{ $gajiBruto->tukin_keterangan }}</span>
+                                    </div>
                                 @endif
                                 @if ($gajiBruto->has_split_unit_tukin)
                                     <div class="pt-1.5 mt-1 border-t border-gray-200 space-y-1 text-left">
@@ -337,10 +347,19 @@
                             @enderror
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-gray-700 mb-1">Potongan Tukin (Rp)</label>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Potongan Sanksi Tambahan (Rp)</label>
                             <input type="number" step="1" min="0" wire:model.live="splitPotonganTukin"
                                 class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-success-600">
                             @error('splitPotonganTukin')
+                                <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Keterangan (KET)</label>
+                            <input type="text" wire:model.live="splitKeterangan"
+                                placeholder="Misal: Perbantuan unit Assyifa 8 hari"
+                                class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:ring-2 focus:ring-success-600">
+                            @error('splitKeterangan')
                                 <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
                             @enderror
                         </div>
