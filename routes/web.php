@@ -272,6 +272,10 @@ Route::middleware('auth')->group(function () {
         ->name('keuangan.export')
         ->middleware('permission:view-keuangan');
 
+    Route::get('/keuangan/tukin/export', [KeuanganController::class, 'exportTukin'])
+        ->name('keuangan.tukin.export')
+        ->middleware('permission:view-keuangan');
+
     Route::get('/keuangan/urutan/user/{jenis}', [KeuanganController::class, 'urutanUser'])
         ->name('keuangan.urutan.user')
         ->middleware('permission:view-keuangan');

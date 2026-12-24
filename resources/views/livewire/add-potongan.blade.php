@@ -127,10 +127,20 @@
                             <span>Pendapatan RS (Dasar Tukin):</span>
                             <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->nom_pendapatan_rs ?? 0, 0, ',', '.') }}</span>
                         </div>
-                        @if(($gajiBruto->potongan_tukin ?? 0) > 0)
+                        <div class="flex justify-between items-center text-xs text-gray-600">
+                            <span>Penerimaan Tukin (Kotor):</span>
+                            <span class="font-semibold text-gray-800">Rp {{ number_format($gajiBruto->penerimaan_tukin, 0, ',', '.') }}</span>
+                        </div>
+                        @if($gajiBruto->potongan_tukin_total > 0)
                         <div class="flex justify-between items-center text-xs text-red-600">
                             <span>Potongan Tukin:</span>
                             <span class="font-semibold text-red-700">{{ $gajiBruto->potongan_tukin_label }}</span>
+                        </div>
+                        @endif
+                        @if (filled($gajiBruto->tukin_keterangan))
+                        <div class="flex justify-between items-start gap-2 text-xs text-gray-600">
+                            <span>Keterangan:</span>
+                            <span class="font-medium text-right text-gray-800">{{ $gajiBruto->tukin_keterangan }}</span>
                         </div>
                         @endif
                     </div>

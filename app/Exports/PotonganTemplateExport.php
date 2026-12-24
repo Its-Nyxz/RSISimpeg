@@ -231,7 +231,7 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
 
         // dd($masterPotongans->toArray());
         $masterTrans = MasterTrans::first();
-        $daysInMonth = Carbon::createFromDate($this->tahun, $this->bulan, 1)->daysInMonth;
+        $daysInMonth = GajiBruto::TUKIN_HARI_DIVISOR;
         $periodeMulai = Carbon::create($this->tahun, $this->bulan, 21)->subMonth()->startOfDay();
         $periodeSelesai = Carbon::create($this->tahun, $this->bulan, 20)->endOfDay();
 
@@ -264,7 +264,7 @@ class PotonganSheet implements FromView, WithTitle, ShouldAutoSize, WithEvents, 
                 $user->setAttribute('prosentase_tukin', ($gajiBruto->prosentase_tukin / 100));
                 $user->setAttribute('KPI', ($gajiBruto->KPI / 100));
                 $user->setAttribute('hari_aktif', $gajiBruto->hari_aktif !== null ? (float) $gajiBruto->hari_aktif : $daysInMonth);
-                $user->setAttribute('potongan_tukin', (int) ($gajiBruto->potongan_tukin ?? 0));
+                $user->setAttribute('potongan_tukin', (int) $gajiBruto->potongan_tukin_sanksi);
                 $user->setAttribute('nom_tukin_diterima', $gajiBruto->nom_tukin_diterima);
                 $user->setAttribute('total_bruto', $gajiBruto->total_bruto);
 

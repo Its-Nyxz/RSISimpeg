@@ -11,11 +11,14 @@ use Illuminate\Support\Str;
 use App\Models\MasterPotongan;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use App\Support\ExcelNameResolver;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithCalculatedFormulas;
 
 class PotonganImport implements ToCollection, WithCalculatedFormulas
 {
+    use ExcelNameResolver;
+
     public function __construct(protected int $bulan, protected int $tahun) {}
 
     public function collection(Collection $rows)
@@ -48,19 +51,10 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
         // dd($header);
         logger()->info("SLUGS dari HEADER:", $headerSlugs->toArray());
 
-        $users = User::with(['jenis', 'kategorijabatan', 'kategorifungsional'])->get();
-        $usersBySlug = $users->keyBy(function ($user) {
-            return Str::slug((string) $user->slug);
-        });
-
-        $usersByExportedName = $users->groupBy(function ($user) {
-            $namaExport = filled($user->nama_bersih) ? $user->nama_bersih : $user->name;
-            return Str::slug(trim((string) $namaExport));
-        });
-
-        $usersByName = $users->groupBy(function ($user) {
-            return Str::slug(trim((string) $user->name));
-        });
+        $lookup = $this->buildUserLookupMaps();
+        $usersBySlug = $lookup['usersBySlug'];
+        $usersByExportedName = $lookup['usersByExportedName'];
+        $usersByName = $lookup['usersByName'];
 
         foreach ($rows->slice(5) as $row) {
             // $namaMentah = trim($row[1] ?? '');
@@ -107,34 +101,34 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
             $prosentase_tukin   = (float) ($row[14] ?? 0) * 100;
             $KPI                = (float) ($row[15] ?? 0) * 100;
 
-            $daysInMonth = Carbon::createFromDate($this->tahun, $this->bulan, 1)->daysInMonth;
+            $divisor = GajiBruto::TUKIN_HARI_DIVISOR;
+            $nom_tukin_penerimaan = (int) max(0, round($nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100)));
 
             if ($isNewTemplate) {
-                // Kolom Q (16): Jumlah Hari Aktif (misal 24 dari 30 hari, default full sebulan)
-                $rawHariAktif = isset($row[16]) && $row[16] !== '' ? (float) $row[16] : (float) $daysInMonth;
-                $hariAktif = max(0.0, min((float) $daysInMonth, $rawHariAktif));
-                $prosentase_hari_aktif = $daysInMonth > 0
-                    ? round(($hariAktif / $daysInMonth) * 100, 4)
-                    : 100.0;
+                // Kolom Q (16): Jumlah Hari Aktif (misal 24 dari 30 hari, default full 30 sesuai Excel)
+                $rawHariAktif = isset($row[16]) && $row[16] !== '' ? (float) $row[16] : (float) $divisor;
+                $hariAktif = round(max(0.0, min((float) $divisor, $rawHariAktif)), 2);
+                $prosentase_hari_aktif = round(($hariAktif / $divisor) * 100, 4);
 
-                // Kolom R (17): Potongan Tukin dalam Rupiah (Rp)
-                $potongan_tukin = isset($row[17]) && $row[17] !== ''
+                // Kolom R (17): Potongan Sanksi/Tambahan Tukin dalam Rupiah (Rp)
+                $potonganSanksiRp = isset($row[17]) && $row[17] !== ''
                     ? (int) max(0, round((float) $row[17]))
                     : 0;
                 $potongan_tukin_persen = 0.0;
 
-                $tukinSebelumPotongan = $nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100) * ($hariAktif / max(1, $daysInMonth));
-                $calculatedTukin = (int) max(0, round($tukinSebelumPotongan - $potongan_tukin));
+                $tukinSetelahHari = $nom_tukin_penerimaan * ($hariAktif / $divisor);
+                $calculatedTukin = (int) max(0, round($tukinSetelahHari - $potonganSanksiRp));
 
                 $nom_tukin_diterima = isset($row[18]) && is_numeric($row[18]) && ((int) $row[18] > 0 || $calculatedTukin === 0)
                     ? (int) max(0, round((float) $row[18]))
                     : $calculatedTukin;
+                $potongan_tukin = max(0, $nom_tukin_penerimaan - $nom_tukin_diterima);
             } else {
-                $hariAktif = (float) $daysInMonth;
+                $hariAktif = (float) $divisor;
                 $prosentase_hari_aktif = 100.0;
                 $potongan_tukin_persen = 0.0;
-                $potongan_tukin = 0;
-                $nom_tukin_diterima = (int) ($row[16] ?? (int) round($nom_pendapatan_rs * ($prosentase_tukin / 100) * ($KPI / 100)));
+                $nom_tukin_diterima = (int) ($row[16] ?? $nom_tukin_penerimaan);
+                $potongan_tukin = max(0, $nom_tukin_penerimaan - $nom_tukin_diterima);
             }
 
             // Hitung ulang bruto untuk memastikan validitas
@@ -142,6 +136,11 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
 
             // Jika Anda ingin TOTAL AKHIR (termasuk Tukin Diterima)
             $total_akhir_bruto = $total_bruto + $nom_tukin_diterima;
+
+            $existingBruto = GajiBruto::where('user_id', $user->id)
+                ->where('bulan_penggajian', $this->bulan)
+                ->where('tahun_penggajian', $this->tahun)
+                ->first();
 
             // 6. Simpan/Update Gaji Bruto
             $bruto = GajiBruto::updateOrCreate(
@@ -164,11 +163,15 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
                     'nom_pendapatan_rs'      => $nom_pendapatan_rs,
                     'prosentase_tukin'       => $prosentase_tukin,
                     'KPI'                    => $KPI,
+                    'nom_tukin_penerimaan'   => $nom_tukin_penerimaan,
                     'hari_aktif'             => $hariAktif,
-                    'jumlah_hari_bulan'      => $daysInMonth,
+                    'jumlah_hari_bulan'      => $divisor,
                     'prosentase_hari_aktif'  => $prosentase_hari_aktif,
                     'potongan_tukin_persen'  => $potongan_tukin_persen,
                     'potongan_tukin'         => $potongan_tukin,
+                    'tukin_keterangan'       => $existingBruto?->tukin_keterangan,
+                    'tukin_wadir'            => $existingBruto?->tukin_wadir,
+                    'split_unit_tukin'       => null,
                     'nom_tukin_diterima'     => $nom_tukin_diterima,
                     'total_bruto'            => $total_akhir_bruto,
                     'created_at'             => now(),
@@ -286,141 +289,6 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
         }
     }
 
-    protected function resolveUserFromExcelName(
-        string $namaExcel,
-        Collection $usersBySlug,
-        Collection $usersByExportedName,
-        Collection $usersByName
-    ): ?User {
-        $namaExcel = trim($namaExcel);
-
-        if ($namaExcel === '') {
-            return null;
-        }
-
-        // 1. PEMBERSIHAN NAMA (Aggressive & Synchronized)
-        // Bersihkan multiple prefix (H, H., Dr. H., drg, dll) beserta titik/koma di sekitarnya
-        $cleanName = preg_replace('/^((drg|dr|drs|drh|H)\b[\.\,\s]*)+/i', '', $namaExcel);
-        // Bersihkan gelar (S.Kep Ns, A.Md AK, M.M., Sp.An, dll) beserta tanda baca sebelum/sesudahnya
-        $cleanName = preg_replace('/[,.\s]+(S\.?Kep|Ns|A\.?Md|AK|M\.?M|Sp\.?\s*[a-zA-Z]+|M\.?Kes|S\.?KM|S\.?Farm|Apt|S\.?Sos|S\.?E|S\.?Pd)\b.*/i', '', $cleanName);
-        // Bersihkan sisa titik/koma yang mungkin tertinggal dan ganti dengan spasi
-        $cleanName = preg_replace('/[.,]+/', ' ', $cleanName);
-        // Singkatan nama umum
-        $cleanName = preg_replace('/\b(Muh|Moh|Moch|Muhamad)\b/i', 'Muhammad', $cleanName);
-        // Hapus spasi ganda
-        $cleanName = trim(preg_replace('/\s+/', ' ', $cleanName));
-        
-        $key = Str::slug($cleanName);
-
-        logger()->info("Mencari user untuk nama Excel '{$namaExcel}' dengan key '{$key}'");
-
-        // 1. Cocok langsung ke slug user
-        if ($usersBySlug->has($key)) {
-            return $usersBySlug->get($key);
-        }
-
-        // 2. Cocok ke nama yang memang diexport
-        $candidates = $usersByExportedName->get($key, collect());
-        if ($candidates->count() === 1) {
-            return $candidates->first();
-        }
-
-        // 3. Fallback ke name asli
-        $candidatesByName = $usersByName->get($key, collect());
-        if ($candidatesByName->count() === 1) {
-            return $candidatesByName->first();
-        }
-
-        // 4. Kalau kandidat lebih dari satu, coba exact match
-        $exact = $candidates->first(function ($user) use ($namaExcel) {
-            $namaExport = filled($user->nama_bersih) ? $user->nama_bersih : $user->name;
-            return trim((string) $namaExport) === $namaExcel
-                || trim((string) $user->name) === $namaExcel;
-        });
-
-        if ($exact) {
-            return $exact;
-        }
-
-        // Gabungkan target pencarian dari Exported Name dan Name asli
-        $allSlugGroups = $usersByExportedName->toBase()->merge($usersByName->toBase());
-        $keyWords = explode('-', $key);
-
-        // 5. FUZZY PARTIAL MATCH (Toleransi Typo per Kata & Singkatan Akhir)
-        $partialMatches = collect();
-        
-        foreach ($allSlugGroups as $exportedSlug => $group) {
-            $exportedWords = explode('-', $exportedSlug);
-            
-            // Jangan proses jika jumlah kata di Excel lebih banyak dari DB
-            if (count($keyWords) > count($exportedWords)) {
-                continue;
-            }
-
-            $isMatch = true;
-            for ($i = 0; $i < count($keyWords); $i++) {
-                $kw = $keyWords[$i];
-                $ew = $exportedWords[$i];
-
-                if ($kw === $ew) {
-                    continue;
-                }
-
-                // Toleransi typo: 1 kesalahan per 4 karakter
-                $maxDistance = max(1, floor(strlen($kw) / 4));
-                $distance = levenshtein($kw, $ew);
-
-                // Cek apakah itu singkatan (contoh: "f" untuk "fitriyani")
-                // Hanya izinkan singkatan untuk kata terakhir dari input Excel
-                $isLastWord = ($i === count($keyWords) - 1);
-                $isPrefix = Str::startsWith($ew, $kw);
-
-                if ($distance <= $maxDistance) {
-                    continue; // Typo tertangani
-                } elseif ($isLastWord && $isPrefix) {
-                    continue; // Singkatan tertangani
-                } else {
-                    $isMatch = false;
-                    break;
-                }
-            }
-
-            if ($isMatch) {
-                $partialMatches->push($group->first());
-            }
-        }
-
-        $uniqueMatches = $partialMatches->unique('id');
-        if ($uniqueMatches->count() === 1) {
-            logger()->info("Ditemukan match parsial (fuzzy) untuk '{$key}'. User: {$uniqueMatches->first()->name}");
-            return $uniqueMatches->first();
-        }
-
-        // 6. SIMILARITY FALLBACK (Mengatasi kata yang sama sekali berbeda tapi intent-nya sama)
-        $bestMatch = null;
-        $highestSimilarity = 0;
-        
-        $keyString = str_replace('-', ' ', $key);
-
-        foreach ($allSlugGroups as $exportedSlug => $group) {
-            $dbString = str_replace('-', ' ', $exportedSlug);
-            
-            similar_text($keyString, $dbString, $percent);
-            
-            // Threshold 70% cocok untuk menangkap kecocokan tinggi
-            if ($percent >= 70 && $percent > $highestSimilarity) {
-                $highestSimilarity = $percent;
-                $bestMatch = $group->first();
-            }
-        }
-
-        if ($bestMatch) {
-            logger()->info("Ditemukan match similarity ({$highestSimilarity}%) untuk '{$key}'. User: {$bestMatch->name}");
-            return $bestMatch;
-        }
-
-        return null;
-    }
     public function betterRound($value): int
     {
         $decimal_part = $value - floor($value);
@@ -430,10 +298,5 @@ class PotonganImport implements ToCollection, WithCalculatedFormulas
             $result = floor($value);
         }
         return $result;
-    }
-    protected function cleanRupiah($value): string
-    {
-        if (is_numeric($value)) return (string) $value;
-        return preg_replace('/[^\d]/', '', $value ?? 0);
     }
 }

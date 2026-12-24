@@ -111,13 +111,39 @@
                             <span>{{ number_format($selectedSlip->bruto?->KPI ?? 0, 1, ',', '.') }}%</span>
                         </div>
                         <div class="flex justify-between">
+                            <strong>Penerimaan Tukin (Kotor)</strong>
+                            <span>Rp
+                                {{ number_format($selectedSlip->bruto?->penerimaan_tukin ?? 0, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between">
                             <strong>Hari Aktif</strong>
                             <span>{{ $selectedSlip->bruto?->hari_aktif_label ?? '-' }}</span>
                         </div>
-                        @if (($selectedSlip->bruto?->potongan_tukin ?? 0) > 0)
+                        @if (($selectedSlip->bruto?->potongan_tukin_total ?? 0) > 0)
                             <div class="flex justify-between text-red-600">
                                 <strong>Potongan Tukin</strong>
                                 <span>{{ $selectedSlip->bruto?->potongan_tukin_label }}</span>
+                            </div>
+                        @endif
+                        @if (filled($selectedSlip->bruto?->tukin_keterangan))
+                            <div class="flex justify-between items-start gap-2 text-xs text-gray-600">
+                                <strong>Keterangan</strong>
+                                <span class="text-right">{{ $selectedSlip->bruto?->tukin_keterangan }}</span>
+                            </div>
+                        @endif
+                        @if ($selectedSlip->bruto?->has_split_unit_tukin)
+                            <div class="pt-2 mt-1 border-t border-gray-200 space-y-1">
+                                <strong class="block text-xs text-amber-800">Rincian Split Unit Tukin</strong>
+                                @foreach ($selectedSlip->bruto->tukin_splits as $split)
+                                    <div class="flex justify-between text-xs text-gray-700 pl-2">
+                                        <span>
+                                            • {{ $split['unit'] }}
+                                            ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari —
+                                            {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
+                                        </span>
+                                        <span class="font-medium">Rp {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}</span>
+                                    </div>
+                                @endforeach
                             </div>
                         @endif
                     </div>
