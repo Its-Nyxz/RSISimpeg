@@ -234,31 +234,9 @@
                                         @endforeach
                                     </div>
                                 @endif
-                                <div class="text-right pt-1">
-                                    <button type="button" wire:click="openSplitModal"
-                                        class="text-xs font-medium text-amber-700 hover:text-amber-900 hover:underline">
-                                        <i class="fa-solid fa-code-branch mr-1"></i>
-                                        {{ $gajiBruto->has_split_unit_tukin ? 'Edit Split Unit Tukin' : 'Atur Split Unit Tukin' }}
-                                    </button>
-                                </div>
                             </div>
                         </div>
                     </div>
-            @endif
-            @if ($gajiBruto && $gajiBruto->has_split_unit_tukin)
-                <div class="w-full max-w-md mx-auto bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
-                    <div class="font-semibold mb-1">Rincian Split Unit Tukin:</div>
-                    @foreach ($gajiBruto->tukin_splits as $split)
-                        <div class="flex justify-between">
-                            <span>
-                                {{ $split['unit'] }}
-                                ({{ rtrim(rtrim(number_format((float) ($split['hari'] ?? 0), 2, ',', '.'), '0'), ',') }} hari —
-                                {{ number_format((float) ($split['persen_tukin'] ?? 0), 4, ',', '.') }}%)
-                            </span>
-                            <span class="font-medium">Rp {{ number_format((int) ($split['nominal'] ?? 0), 0, ',', '.') }}</span>
-                        </div>
-                    @endforeach
-                </div>
             @endif
             <!-- Total Bruto -->
             <div class="flex justify-between w-full max-w-md mx-auto mt-2">

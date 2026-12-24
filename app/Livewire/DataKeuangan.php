@@ -18,6 +18,8 @@ use App\Exports\PotonganTemplateExport;
 use App\Notifications\UserNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class DataKeuangan extends Component
 {
@@ -32,7 +34,6 @@ class DataKeuangan extends Component
     public $tahun;
     public $importFile;
     public $file;
-    public $fileTukin;
     protected $listeners = ['openGenerateModal' => '$refresh'];
 
     public function mount()
@@ -109,35 +110,41 @@ class DataKeuangan extends Component
     {
         // Validasi file sebelum diupload
         $this->validate([
-            'file' => 'required|mimes:xlsx,csv,xls|max:2048', // Validasi file
+            'file' => 'required|mimes:xlsx,csv,xls|max:5120', // Validasi file
         ]);
 
         $fileName = $this->file->getClientOriginalName();
-        // Format bulan ke dalam nama (contoh: Maret)
         $monthName = Carbon::createFromDate($this->tahun, $this->bulan, 1)->format('F');
-
-        // Format nama file
         $expectedFileName = 'potongan_template_' . $monthName . '_' . $this->tahun . '.xlsx';
+        $filePath = $this->file->getRealPath();
 
-        // dd($fileName, $expectedFileName, $fileName == $expectedFileName);
-
-        // Cek apakah nama file sesuai format
         if ($fileName !== $expectedFileName) {
+            if ($this->isTukinExcelFile($filePath)) {
+                try {
+                    $importer = new TukinImport((int) $this->bulan, (int) $this->tahun);
+                    Excel::import($importer, $filePath);
+                    $this->reset('file');
+
+                    $summary = $importer->summary;
+                    $msg = "Import Excel Tukin berhasil ({$summary->imported} karyawan diperbarui).";
+                    if (! empty($summary->unmatched)) {
+                        $previewUnmatched = implode(', ', array_slice($summary->unmatched, 0, 5));
+                        $extra = count($summary->unmatched) > 5 ? ' dll.' : '';
+                        $msg .= ' Nama tidak cocok (' . count($summary->unmatched) . "): {$previewUnmatched}{$extra}";
+                    }
+
+                    return redirect()->route('keuangan.index')->with('success', $msg);
+                } catch (\Throwable $e) {
+                    return redirect()->route('keuangan.index')->with('error', 'Gagal import Tukin: ' . $e->getMessage());
+                }
+            }
+
             return redirect()->route('keuangan.index')->with('error', 'masukan file sesuai bulan yang dipilih ');
         }
 
         try {
-            // Lakukan proses import dengan filter bulan & tahun
-            // Excel::import(new PotonganImport($this->bulan, $this->tahun), $this->file->getRealPath());
-
-            // Reset input file setelah sukses
-            // $this->reset('file');
-
-            // Kirim notifikasi sukses ke Livewire
-
-            // return redirect()->route('keuangan.index')->with('success', 'Data Potongan berhasil dimasukan');
             $impor = new PotonganImport($this->bulan, $this->tahun);
-            Excel::import($impor, $this->file->getRealPath());
+            Excel::import($impor, $filePath);
             $this->reset('file');
 
             return redirect()->route('keuangan.index')->with('success', 'Data Potongan berhasil dimasukan');
@@ -146,32 +153,28 @@ class DataKeuangan extends Component
         }
     }
 
-    public function importTukin()
+    protected function isTukinExcelFile(string $filePath): bool
     {
-        $this->validate([
-            'fileTukin' => 'required|mimes:xlsx,xls|max:5120',
-        ], [
-            'fileTukin.required' => 'Silakan pilih file Excel Tukin terlebih dahulu.',
-            'fileTukin.mimes' => 'Format file harus .xlsx atau .xls.',
-        ]);
-
         try {
-            $importer = new TukinImport((int) $this->bulan, (int) $this->tahun);
-            Excel::import($importer, $this->fileTukin->getRealPath());
-            $this->reset('fileTukin');
+            $reader = IOFactory::createReaderForFile($filePath);
+            $reader->setReadDataOnly(true);
+            $spreadsheet = $reader->load($filePath);
+            $rows = $spreadsheet->getSheet(0)->rangeToArray('A1:P15', null, false, false, false);
 
-            $summary = $importer->summary;
-            $msg = "Import Excel Tukin berhasil ({$summary->imported} karyawan diperbarui).";
-            if (! empty($summary->unmatched)) {
-                $previewUnmatched = implode(', ', array_slice($summary->unmatched, 0, 5));
-                $extra = count($summary->unmatched) > 5 ? ' dll.' : '';
-                $msg .= ' Nama tidak cocok (' . count($summary->unmatched) . "): {$previewUnmatched}{$extra}";
+            foreach ($rows as $row) {
+                $slugs = collect($row)->map(fn ($v) => Str::slug(trim((string) ($v ?? ''))));
+                $hasNama = $slugs->contains(fn ($s) => $s === 'nama' || $s === 'nama-lengkap');
+                $hasTukinCol = $slugs->contains(fn ($s) => in_array($s, ['prosentase-anggaran', 'tukin', 'penerimaan', 'tukin-diterima']));
+
+                if ($hasNama && $hasTukinCol) {
+                    return true;
+                }
             }
-
-            return redirect()->route('keuangan.index')->with('success', $msg);
         } catch (\Throwable $e) {
-            return redirect()->route('keuangan.index')->with('error', 'Gagal import Tukin: ' . $e->getMessage());
+            return false;
         }
+
+        return false;
     }
 
     public function confirmGenerateNetto()
