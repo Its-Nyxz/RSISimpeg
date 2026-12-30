@@ -28,6 +28,14 @@ class PengaturanAtasanCuti extends Model
         );
     }
 
+    public function approvers(): HasMany
+    {
+        return $this->hasMany(
+            ApproverPengaturanAtasanCuti::class,
+            'pengaturan_atasan_cuti_id'
+        );
+    }
+
     public function approverJabatan(): BelongsTo
     {
         return $this->belongsTo(
