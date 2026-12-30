@@ -5,6 +5,7 @@ namespace App\Livewire;
 use App\Exports\ExportRiwayat;
 use App\Models\Absen;
 use App\Models\CutiKaryawan;
+use App\Models\DetailPengaturanAtasanCuti;
 use App\Models\JadwalAbsensi;
 use App\Models\JenisKaryawan;
 use App\Models\MasterJatahCuti;
