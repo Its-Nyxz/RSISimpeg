@@ -161,8 +161,6 @@ class DataCuti extends Component
             }
         });
     }
-
-
     private function applyConfiguredApprovalScope($userQuery, $approver): void
     {
         $kategoriApprover = array_values(array_unique(array_filter([
@@ -184,27 +182,22 @@ class DataCuti extends Component
                     '=',
                     'detail.pengaturan_atasan_cuti_id'
                 )
-                ->whereColumn('detail.pemohon_unit_id', 'users.unit_id')
                 ->where(function ($q) {
-                    $q->whereColumn(
-                        'detail.pemohon_jabatan_id',
-                        'users.jabatan_id'
-                    )->orWhereColumn(
-                        'detail.pemohon_jabatan_id',
-                        'users.fungsi_id'
-                    );
+                    $q->whereColumn('detail.pemohon_unit_id', 'users.unit_id')
+                        ->orWhereNull('detail.pemohon_unit_id');
+                })
+                ->where(function ($q) {
+                    $q->whereColumn('detail.pemohon_jabatan_id', 'users.jabatan_id')
+                        ->orWhereColumn('detail.pemohon_jabatan_id', 'users.fungsi_id');
                 })
                 ->where('pengaturan.aktif', true)
                 ->whereIn('pengaturan.approver_jabatan_id', $kategoriApprover)
                 ->where(function ($q) use ($approver) {
-                    $q->where(
-                        'pengaturan.approver_unit_id',
-                        $approver->unit_id
-                    )->orWhereNull('pengaturan.approver_unit_id');
+                    $q->where('pengaturan.approver_unit_id', $approver->unit_id)
+                        ->orWhereNull('pengaturan.approver_unit_id');
                 });
         });
     }
-
 
     private function canManageTargetCutiUser($user, $targetUser): bool
     {
@@ -227,7 +220,9 @@ class DataCuti extends Component
             return true;
         }
 
-        return false;
+        return User::whereKey($targetUser->id)
+            ->where(fn ($q) => $this->applyConfiguredApprovalScope($q, $user))
+            ->exists();
     }
 
     /** ----------------------------------------------------------------

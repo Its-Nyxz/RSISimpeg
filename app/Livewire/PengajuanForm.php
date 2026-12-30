@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\CutiKaryawan;
+use App\Models\DetailPengaturanAtasanCuti;
 use App\Models\IzinKaryawan;
 use App\Models\JenisCuti;
 use App\Models\JenisIzin;
@@ -214,17 +215,14 @@ public function perluFotoIzin(): bool
 
     private function findNextApproversWithSkip($targetUser)
     {
-
         // Cari approver berdasarkan konfigurasi approval cuti
-        $kategoriPemohon = array_filter([
+        $kategoriPemohon = array_values(array_unique(array_filter([
             $targetUser->jabatan_id,
             $targetUser->fungsi_id,
-        ]);
+        ])));
 
         if (!empty($kategoriPemohon)) {
-            $aturan = \App\Models\DetailPengaturanAtasanCuti::with(
-                'pengaturanAtasan.approverJabatan'
-            )
+            $aturan = DetailPengaturanAtasanCuti::with('pengaturanAtasan.approverJabatan')
                 ->whereIn('pemohon_jabatan_id', $kategoriPemohon)
                 ->where(function ($q) use ($targetUser) {
                     $q->where('pemohon_unit_id', $targetUser->unit_id)
@@ -236,22 +234,17 @@ public function perluFotoIzin(): bool
                 ->get();
 
             // Prioritaskan aturan yang unit pemohonnya spesifik
-            $aturanSpesifik = $aturan->filter(function ($item) use ($targetUser) {
-                return $item->pemohon_unit_id == $targetUser->unit_id;
-            });
-
-            if ($aturanSpesifik->isNotEmpty()) {
-                $aturan = $aturanSpesifik;
-            } else {
-                $aturan = $aturan->whereNull('pemohon_unit_id');
-            }
+            $aturanSpesifik = $aturan->filter(fn ($item) => $item->pemohon_unit_id == $targetUser->unit_id);
+            $aturan = $aturanSpesifik->isNotEmpty()
+                ? $aturanSpesifik
+                : $aturan->whereNull('pemohon_unit_id');
 
             if ($aturan->isNotEmpty()) {
                 $approvers = collect();
 
                 foreach ($aturan as $detail) {
                     $pengaturan = $detail->pengaturanAtasan;
-                    $kategoriApprover = $pengaturan->approverJabatan;
+                    $kategoriApprover = $pengaturan?->approverJabatan;
 
                     if (!$kategoriApprover) {
                         continue;
@@ -263,16 +256,16 @@ public function perluFotoIzin(): bool
                     });
 
                     if ($pengaturan->approver_unit_id) {
-                        $query->where(
-                            'unit_id',
-                            $pengaturan->approver_unit_id
-                        );
+                        $query->where('unit_id', $pengaturan->approver_unit_id);
                     }
 
                     $approvers = $approvers->merge($query->get());
                 }
 
-                return $approvers->unique('id')->values();
+                $approvers = $approvers->unique('id')->values();
+                if ($approvers->isNotEmpty()) {
+                    return $approvers;
+                }
             }
         }
 
