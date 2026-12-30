@@ -161,42 +161,43 @@ class DataCuti extends Component
             }
         });
     }
-    private function applyConfiguredApprovalScope($userQuery, $approver): void
+    /**
+     * Memeriksa apakah user terdaftar sebagai approver pada konfigurasi multi-approver
+     * untuk pemohon tertentu.
+     */
+    private function isConfiguredApproverForTarget($approver, $targetUser): bool
     {
-        $kategoriApprover = array_values(array_unique(array_filter([
-            $approver->jabatan_id,
-            $approver->fungsi_id,
-        ])));
+        $kategoriAtasanId = $approver->kategori_jabatan_cuti_id;
+        $kategoriPemohonId = $targetUser->kategori_jabatan_cuti_id;
 
-        if (empty($kategoriApprover)) {
-            $userQuery->whereRaw('1 = 0');
-            return;
+        if (! $kategoriAtasanId || ! $kategoriPemohonId) {
+            return false;
         }
 
-        $userQuery->whereExists(function ($subquery) use ($kategoriApprover, $approver) {
-            $subquery->selectRaw('1')
-                ->from('detail_pengaturan_atasan_cutis as detail')
-                ->join(
-                    'pengaturan_atasan_cutis as pengaturan',
-                    'pengaturan.id',
-                    '=',
-                    'detail.pengaturan_atasan_cuti_id'
-                )
-                ->where(function ($q) {
-                    $q->whereColumn('detail.pemohon_unit_id', 'users.unit_id')
-                        ->orWhereNull('detail.pemohon_unit_id');
-                })
-                ->where(function ($q) {
-                    $q->whereColumn('detail.pemohon_jabatan_id', 'users.jabatan_id')
-                        ->orWhereColumn('detail.pemohon_jabatan_id', 'users.fungsi_id');
-                })
-                ->where('pengaturan.aktif', true)
-                ->whereIn('pengaturan.approver_jabatan_id', $kategoriApprover)
-                ->where(function ($q) use ($approver) {
-                    $q->where('pengaturan.approver_unit_id', $approver->unit_id)
-                        ->orWhereNull('pengaturan.approver_unit_id');
-                });
-        });
+        return DB::table('approver_pengaturan_atasan_cutis as apc')
+            ->join(
+                'pengaturan_atasan_cutis as pac',
+                'pac.id',
+                '=',
+                'apc.pengaturan_atasan_cuti_id'
+            )
+            ->where('pac.aktif', 1)
+            ->where('apc.approver_jabatan_id', $kategoriAtasanId)
+            ->where(function ($query) use ($approver) {
+                $query->whereNull('apc.approver_unit_id')
+                    ->orWhere('apc.approver_unit_id', $approver->unit_id);
+            })
+            ->whereExists(function ($query) use ($targetUser, $kategoriPemohonId) {
+                $query->select(DB::raw(1))
+                    ->from('detail_pengaturan_atasan_cutis as detail')
+                    ->whereColumn('detail.pengaturan_atasan_cuti_id', 'pac.id')
+                    ->where('detail.pemohon_jabatan_id', $kategoriPemohonId)
+                    ->where(function ($sub) use ($targetUser) {
+                        $sub->whereNull('detail.pemohon_unit_id')
+                            ->orWhere('detail.pemohon_unit_id', $targetUser->unit_id);
+                    });
+            })
+            ->exists();
     }
 
     private function canManageTargetCutiUser($user, $targetUser): bool
@@ -220,9 +221,7 @@ class DataCuti extends Component
             return true;
         }
 
-        return User::whereKey($targetUser->id)
-            ->where(fn ($q) => $this->applyConfiguredApprovalScope($q, $user))
-            ->exists();
+        return $this->isConfiguredApproverForTarget($user, $targetUser);
     }
 
     /** ----------------------------------------------------------------
@@ -679,56 +678,11 @@ class DataCuti extends Component
                 ->with('error', 'Pengajuan ini sudah diproses oleh approver lain.');
         }
 
-// Pastikan jabatan dan unit Atasan cocok dengan konfigurasi.
-$kategoriAtasanId = $user->kategori_jabatan_cuti_id;
-$kategoriPemohonId = $cuti->user->kategori_jabatan_cuti_id;
-
-$approverTerdaftar = false;
-
-if ($kategoriAtasanId && $kategoriPemohonId) {
-    $approverTerdaftar = \Illuminate\Support\Facades\DB::table(
-        'approver_pengaturan_atasan_cutis as apc'
-    )
-        ->join(
-            'pengaturan_atasan_cutis as pac',
-            'pac.id',
-            '=',
-            'apc.pengaturan_atasan_cuti_id'
-        )
-        ->where('pac.aktif', 1)
-        ->where('apc.approver_jabatan_id', $kategoriAtasanId)
-        ->where(function ($query) use ($user) {
-            $query->whereNull('apc.approver_unit_id')
-                ->orWhere('apc.approver_unit_id', $user->unit_id);
-        })
-        ->whereExists(function ($query) use ($cuti, $kategoriPemohonId) {
-            $query->select(
-                \Illuminate\Support\Facades\DB::raw(1)
-            )
-                ->from('detail_pengaturan_atasan_cutis as detail')
-                ->whereColumn(
-                    'detail.pengaturan_atasan_cuti_id',
-                    'pac.id'
-                )
-                ->where('detail.pemohon_jabatan_id', $kategoriPemohonId)
-               ->where(function ($sub) use ($cuti) {
-                    $sub->whereNull('detail.pemohon_unit_id')
-                        ->orWhere(
-                            'detail.pemohon_unit_id',
-                            $cuti->user->unit_id
-                        );
-                });
-        })
-        ->exists();
-}
-
-if (
-    ! $approverTerdaftar &&
-    ! $user->isKepegawaian()
-) {
-    return redirect()->route('approvalcuti.index')
-        ->with('error', 'Anda bukan approver untuk pengajuan ini.');
-}
+        // Pastikan user berhak menyetujui pengajuan ini (konfigurasi baru atau hierarki lama).
+        if (! $user->isKepegawaian() && ! $this->canManageTargetCutiUser($user, $targetUser)) {
+            return redirect()->route('approvalcuti.index')
+                ->with('error', 'Anda bukan approver untuk pengajuan ini.');
+        }
 
         $pesanTambahan = '';
 
@@ -927,58 +881,13 @@ if (
                 ->with('error', 'Pengajuan ini sudah diproses.');
         }
 
-// Periksa apakah jabatan dan unit user cocok dengan konfigurasi Atasan.
-$kategoriAtasanId = $user->kategori_jabatan_cuti_id;
-$kategoriPemohonId = $cuti->user->kategori_jabatan_cuti_id;
-
-$approverTerdaftar = false;
-
-if ($kategoriAtasanId && $kategoriPemohonId) {
-    $approverTerdaftar = \Illuminate\Support\Facades\DB::table(
-        'approver_pengaturan_atasan_cutis as apc'
-    )
-        ->join(
-            'pengaturan_atasan_cutis as pac',
-            'pac.id',
-            '=',
-            'apc.pengaturan_atasan_cuti_id'
-        )
-        ->where('pac.aktif', 1)
-        ->where('apc.approver_jabatan_id', $kategoriAtasanId)
-        ->where(function ($query) use ($user) {
-            $query->whereNull('apc.approver_unit_id')
-                ->orWhere('apc.approver_unit_id', $user->unit_id);
-        })
-        ->whereExists(function ($query) use ($cuti, $kategoriPemohonId) {
-            $query->select(
-                \Illuminate\Support\Facades\DB::raw(1)
-            )
-                ->from('detail_pengaturan_atasan_cutis as detail')
-                ->whereColumn(
-                    'detail.pengaturan_atasan_cuti_id',
-                    'pac.id'
-                )
-                ->where('detail.pemohon_jabatan_id', $kategoriPemohonId)
-                ->where(function ($sub) use ($cuti) {
-                    $sub->whereNull('detail.pemohon_unit_id')
-                        ->orWhere(
-                            'detail.pemohon_unit_id',
-                            $cuti->user->unit_id
-                        );
-                });
-        })
-        ->exists();
-}
-
-if (
-    !$approverTerdaftar &&
-    !$user->isKepegawaian()
-) {
-    return redirect()->route('approvalcuti.index')
-        ->with('error', 'Anda bukan approver untuk pengajuan ini.');
-}
-
         $targetUser = User::findOrFail($userId);
+
+        // Pastikan user berhak menolak pengajuan ini (konfigurasi baru atau hierarki lama).
+        if (! $user->isKepegawaian() && ! $this->canManageTargetCutiUser($user, $targetUser)) {
+            return redirect()->route('approvalcuti.index')
+                ->with('error', 'Anda bukan approver untuk pengajuan ini.');
+        }
 
         // Ubah status menjadi ditolak.
         $cuti->update([
