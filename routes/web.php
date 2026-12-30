@@ -308,7 +308,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('permission:view-import-gaji');
 
     Route::resource('approvalcuti', CutiController::class)
-        ->middleware('permission:approval-cuti');
+        ->middleware('can:access-approval-cuti');
 
     Route::resource('approvalizin', IzinController::class)
         ->middleware('permission:approval-izin');

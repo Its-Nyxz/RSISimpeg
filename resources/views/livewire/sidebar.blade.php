@@ -34,11 +34,10 @@ blade
                         <livewire:side-link href="/dashboard" title="Home"
                             icon="fa-solid fa-house" />
 
-                        {{-- Sementara di-hide sampai data urutan approval cuti siap --}}
-                        {{-- @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
+                        @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
                             <livewire:side-link href="/approvalcuti" title="Approve Cuti"
                                 icon="fa-solid fa-calendar-check" />
-                        @endif --}}
+                        @endif
 
                         <livewire:side-link title="Aktivitas Kerja"
                             icon="fa-solid fa-user"
@@ -183,7 +182,7 @@ blade
                                             'title' => 'Approvals',
                                             'href' => '/#',
                                             'child' => array_filter([
-                                                auth()->user()->can('approval-cuti')
+                                                auth()->user()->can('access-approval-cuti')
                                                     ? ['title' => 'Cuti', 'href' => '/approvalcuti']
                                                     : null,
                                                 ['title' => 'Izin', 'href' => '/approvalizin'],
@@ -192,13 +191,12 @@ blade
                                         ]
                                         : null,
 
-                                    {{-- Sementara di-hide sampai data urutan approval cuti siap --}}
-                                    {{-- auth()->user()->can('view-kepegawaian')
+                                    auth()->user()->can('view-kepegawaian')
                                         ? [
                                             'title' => 'Urutan Approval Cuti',
                                             'href' => '/pengurutan-approval-cuti',
                                         ]
-                                        : null, --}}
+                                        : null,
 
                                     auth()->user()->can('view-kepegawaian')
                                         ? [
@@ -258,11 +256,10 @@ blade
                 <livewire:side-link href="/dashboard" title="Home"
                     icon="fa-solid fa-house" />
 
-                {{-- Sementara di-hide sampai data urutan approval cuti siap --}}
-                {{-- @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
+                @if (auth()->user()->canAccessApprovalCuti() && !auth()->user()->canApproveFinalCuti())
                     <livewire:side-link href="/approvalcuti" title="Approve Cuti"
                         icon="fa-solid fa-calendar-check" />
-                @endif --}}
+                @endif
 
                 <livewire:side-link title="Aktivitas Kerja"
                     icon="fa-solid fa-user"
