@@ -21,7 +21,6 @@ use Spatie\Permission\Traits\HasRoles;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class User extends Authenticatable
 {
@@ -198,98 +197,38 @@ class User extends Authenticatable
         return $this->isKepegawaian();
     }
 
-    /**
-     * Memeriksa apakah user berhak mengakses halaman Approval Cuti.
-     */
+/**
+ * Memeriksa apakah user berhak mengakses halaman Approval Cuti.
+ */
 
-    public function canAccessApprovalCuti(): bool
-    {
-        // Hak akses khusus Kepegawaian dan permission eksplisit.
-        if ($this->canApproveFinalCuti() || $this->can('approval-cuti')) {
-            return true;
-        }
-
-        $kategoriId = $this->kategori_jabatan_cuti_id;
-
-        if (!$kategoriId) {
-            return false;
-        }
-
-        return \Illuminate\Support\Facades\DB::table(
-            'approver_pengaturan_atasan_cutis as apc'
-        )
-            ->join(
-                'pengaturan_atasan_cutis as pac',
-                'pac.id',
-                '=',
-                'apc.pengaturan_atasan_cuti_id'
-            )
-            ->where('pac.aktif', 1)
-            ->where('apc.approver_jabatan_id', $kategoriId)
-            ->where(function ($query) {
-                $query->whereNull('apc.approver_unit_id')
-                    ->orWhere('apc.approver_unit_id', $this->unit_id);
-            })
-            ->whereExists(function ($query) {
-                $query->select(
-                    \Illuminate\Support\Facades\DB::raw(1)
-                )
-                    ->from('detail_pengaturan_atasan_cutis as detail')
-                    ->whereColumn(
-                        'detail.pengaturan_atasan_cuti_id',
-                        'pac.id'
-                    );
-            })
-            ->exists();
+public function canAccessApprovalCuti(): bool
+{
+    if ($this->canApproveFinalCuti() || $this->can('approval-cuti')) {
+        return true;
     }
 
-    /**
-     * Mengambil kategori jabatan untuk kebutuhan approval cuti.
-     */
-    public function getKategoriJabatanCutiIdAttribute(): ?int
-    {
-        // Prioritas 1: jabatan_id langsung menunjuk kategori jabatan.
-        if ($this->jabatan_id) {
-            $kategoriId = \Illuminate\Support\Facades\DB::table('kategori_jabatans')
-                ->where('id', $this->jabatan_id)
-                ->value('id');
-
-            if ($kategoriId) {
-                return (int) $kategoriId;
-            }
-
-            // Prioritas 2: jabatan_id menunjuk master_jabatan.
-            $kategoriId = \Illuminate\Support\Facades\DB::table('master_jabatan')
-                ->where('id', $this->jabatan_id)
-                ->value('katjab_id');
-
-            if ($kategoriId) {
-                return (int) $kategoriId;
-            }
-        }
-
-        // Prioritas 3: riwayat jabatan aktif.
-        $kategoriAktif = \Illuminate\Support\Facades\DB::table('riwayat_jabatans')
-            ->where('user_id', $this->id)
-            ->whereNull('tanggal_selesai')
-            ->whereNotNull('kategori_jabatan_id')
-            ->distinct()
-            ->pluck('kategori_jabatan_id');
-
-        if ($kategoriAktif->count() === 1) {
-            return (int) $kategoriAktif->first();
-        }
-
-        // Daryanto: jabatan berdasarkan Excel server adalah Penata Anastesi.
-        if (
-            strtolower(trim($this->name)) === 'daryanto'
-            && $kategoriAktif->contains(12)
-        ) {
-            return 12;
-        }
-
-        return null;
+    if (!$this->jabatan_id) {
+        return false;
     }
+
+    return \Illuminate\Support\Facades\DB::table('pengaturan_atasan_cutis as pac')
+        ->join('master_jabatan as mj', 'mj.katjab_id', '=', 'pac.approver_jabatan_id')
+        ->where('pac.aktif', 1)
+        ->where('mj.id', $this->jabatan_id)
+        ->where(function ($query) {
+            $query->whereNull('pac.approver_unit_id')
+                ->orWhere('pac.approver_unit_id', $this->unit_id);
+        })
+        ->whereExists(function ($query) {
+            $query->select(\Illuminate\Support\Facades\DB::raw(1))
+                ->from('detail_pengaturan_atasan_cutis as detail')
+                ->whereColumn(
+                    'detail.pengaturan_atasan_cuti_id',
+                    'pac.id'
+                );
+        })
+        ->exists();
+}
 
     public function absen()
     {

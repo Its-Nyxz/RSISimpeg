@@ -5,7 +5,7 @@
             Pengaturan Atasan Approval Cuti
         </h1>
         <p class="mt-2 text-gray-600">
-            Atur satu atau lebih atasan untuk beberapa jabatan dan unit kerja bawahan.
+            Atur satu atasan untuk beberapa jabatan dan unit kerja bawahan.
         </p>
     </div>
 
@@ -26,43 +26,20 @@
 
         <form wire:submit.prevent="simpan" class="space-y-6">
 
-    {{-- ATASAN --}}
-    <div>
-        <div class="mb-3">
-            <h3 class="font-semibold text-gray-800">
-                Daftar Jabatan dan Unit Kerja Atasan
-            </h3>
-            <p class="text-sm text-gray-500">
-                Tambahkan satu atau lebih jabatan dan unit kerja Atasan.
-            </p>
-        </div>
-
-        @foreach ($atasan as $index => $item)
-            <div wire:key="atasan-{{ $index }}"
-                class="mb-3 rounded-xl border border-green-200 bg-green-50/50 p-5">
-
-                <div class="mb-3 flex items-center justify-between">
-                    <span class="font-medium text-gray-700">
-                        Atasan {{ $index + 1 }}
-                    </span>
-
-                    @if (count($atasan) > 1)
-                        <button type="button"
-                            wire:click="hapusAtasan({{ $index }})"
-                            class="text-sm text-red-600 hover:underline">
-                            Hapus
-                        </button>
-                    @endif
-                </div>
+            {{-- ATASAN --}}
+            <div class="rounded-xl border border-green-200 bg-green-50/50 p-5">
+                <h3 class="mb-3 font-semibold text-green-800">
+                    Atasan yang Menyetujui
+                </h3>
 
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+
                     <div>
                         <label class="mb-1 block text-sm font-medium">
                             Jabatan Atasan
                         </label>
 
-                        <select
-                            wire:model="atasan.{{ $index }}.jabatan_id"
+                        <select wire:model="approver_jabatan_id"
                             class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
                             <option value="">Pilih Jabatan Atasan</option>
 
@@ -74,7 +51,7 @@
                             @endforeach
                         </select>
 
-                        @error("atasan.$index.jabatan_id")
+                        @error('approver_jabatan_id')
                             <span class="text-sm text-red-600">{{ $message }}</span>
                         @enderror
                     </div>
@@ -84,8 +61,7 @@
                             Unit Kerja Atasan
                         </label>
 
-                        <select
-                            wire:model="atasan.{{ $index }}.unit_id"
+                        <select wire:model="approver_unit_id"
                             class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
                             <option value="">Semua Unit</option>
 
@@ -96,110 +72,102 @@
                             @endforeach
                         </select>
 
-                        @error("atasan.$index.unit_id")
+                        @error('approver_unit_id')
                             <span class="text-sm text-red-600">{{ $message }}</span>
                         @enderror
                     </div>
+
                 </div>
             </div>
-        @endforeach
 
-        {{-- TOMBOL TAMBAH ATASAN DI BAWAH CARD --}}
-        <div class="mt-3 flex justify-end">
-            <button type="button"
-                wire:click="tambahAtasan"
-                class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">
-                + Tambah Atasan
-            </button>
-        </div>
-    </div>
-    {{-- BAWAHAN --}}
-    <div>
-        <div class="mb-3">
-            <h3 class="font-semibold text-gray-800">
-                Daftar Jabatan dan Unit Kerja Bawahan
-            </h3>
-            <p class="text-sm text-gray-500">
-                Tambahkan semua posisi yang disetujui oleh atasan tersebut.
-            </p>
-        </div>
-
-        @foreach ($bawahan as $index => $item)
-            <div wire:key="bawahan-{{ $index }}"
-                class="mb-3 rounded-xl border border-green-200 bg-green-50/50 p-5">
-
-                <div class="mb-3 flex items-center justify-between">
-                    <span class="font-medium text-gray-700">
-                        Bawahan {{ $index + 1 }}
-                    </span>
-
-                    @if (count($bawahan) > 1)
-                        <button type="button"
-                            wire:click="hapusBawahan({{ $index }})"
-                            class="text-sm text-red-600 hover:underline">
-                            Hapus
-                        </button>
-                    @endif
-                </div>
-
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {{-- BAWAHAN --}}
+            <div>
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <label class="mb-1 block text-sm font-medium">
-                            Jabatan Pegawai
-                        </label>
-
-                        <select
-                            wire:model="bawahan.{{ $index }}.jabatan_id"
-                            class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
-                            <option value="">Pilih Jabatan</option>
-
-                            @foreach ($kategoriJabatans as $jabatan)
-                                <option value="{{ $jabatan->id }}">
-                                    {{ $jabatan->nama }}
-                                    ({{ ucfirst($jabatan->tunjangan ?? '-') }})
-                                </option>
-                            @endforeach
-                        </select>
-
-                        @error("bawahan.$index.jabatan_id")
-                            <span class="text-sm text-red-600">{{ $message }}</span>
-                        @enderror
+                        <h3 class="font-semibold text-gray-800">
+                            Daftar Jabatan dan Unit Kerja Bawahan
+                        </h3>
+                        <p class="text-sm text-gray-500">
+                            Tambahkan semua posisi yang disetujui oleh atasan tersebut.
+                        </p>
                     </div>
 
-                    <div>
-                        <label class="mb-1 block text-sm font-medium">
-                            Unit Kerja Pegawai
-                        </label>
-
-                        <select
-                            wire:model="bawahan.{{ $index }}.unit_id"
-                            class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
-                            <option value="">Semua Unit</option>
-
-                            @foreach ($unitKerjas as $unit)
-                                <option value="{{ $unit->id }}">
-                                    {{ $unit->nama }}
-                                </option>
-                            @endforeach
-                        </select>
-
-                        @error("bawahan.$index.unit_id")
-                            <span class="text-sm text-red-600">{{ $message }}</span>
-                        @enderror
-                    </div>
+                    <button type="button"
+                        wire:click="tambahBawahan"
+                        class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">
+                        + Tambah Bawahan
+                    </button>
                 </div>
+
+                @foreach ($bawahan as $index => $item)
+                    <div wire:key="bawahan-{{ $index }}"
+                        class="mb-3 rounded-xl border border-green-200 bg-green-50/50 p-5">
+
+                        <div class="mb-3 flex items-center justify-between">
+                            <span class="font-medium text-gray-700">
+                                Bawahan {{ $index + 1 }}
+                            </span>
+
+                            @if (count($bawahan) > 1)
+                                <button type="button"
+                                    wire:click="hapusBawahan({{ $index }})"
+                                    class="text-sm text-red-600 hover:underline">
+                                    Hapus
+                                </button>
+                            @endif
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+
+                            <div>
+                                <label class="mb-1 block text-sm font-medium">
+                                    Jabatan Pegawai
+                                </label>
+
+                                <select
+                                    wire:model="bawahan.{{ $index }}.jabatan_id"
+                                    class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
+                                    <option value="">Pilih Jabatan</option>
+
+                                    @foreach ($kategoriJabatans as $jabatan)
+                                        <option value="{{ $jabatan->id }}">
+                                            {{ $jabatan->nama }}
+                                            ({{ ucfirst($jabatan->tunjangan ?? '-') }})
+                                        </option>
+                                    @endforeach
+                                </select>
+
+                                @error("bawahan.$index.jabatan_id")
+                                    <span class="text-sm text-red-600">{{ $message }}</span>
+                                @enderror
+                            </div>
+
+                            <div>
+                                <label class="mb-1 block text-sm font-medium">
+                                    Unit Kerja Pegawai
+                                </label>
+
+                                <select
+                                    wire:model="bawahan.{{ $index }}.unit_id"
+                                    class="w-full rounded-lg border border-gray-800 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm transition focus:border-green-600 focus:ring-2 focus:ring-green-200 focus:outline-none">
+                                    <option value="">Semua Unit</option>
+
+                                    @foreach ($unitKerjas as $unit)
+                                        <option value="{{ $unit->id }}">
+                                            {{ $unit->nama }}
+                                        </option>
+                                    @endforeach
+                                </select>
+
+                                @error("bawahan.$index.unit_id")
+                                    <span class="text-sm text-red-600">{{ $message }}</span>
+                                @enderror
+                            </div>
+
+                        </div>
+                    </div>
+                @endforeach
             </div>
-        @endforeach
-
-        {{-- TOMBOL TAMBAH BAWAHAN DI BAWAH CARD --}}
-        <div class="mt-3 flex justify-end">
-            <button type="button"
-                wire:click="tambahBawahan"
-                class="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700">
-                + Tambah Bawahan
-            </button>
-        </div>
-    </div>
 
             {{-- STATUS --}}
             <div class="flex items-center gap-2">
@@ -308,32 +276,14 @@
                                     class="rounded border-gray-300">
                             </td>
 
-
-
-<td class="p-3">
-    @if ($approval->approvers->isNotEmpty())
-        <div class="space-y-2">
-            @foreach ($approval->approvers as $approver)
-                <div>
-                    <div class="font-semibold">
-                        {{ $approver->approverJabatan?->nama ?? '-' }}
-                    </div>
-                    <div class="text-xs text-gray-500">
-                        {{ $approver->approverUnit?->nama ?? 'Semua Unit' }}
-                    </div>
-                </div>
-            @endforeach
-        </div>
-    @else
-        <div class="font-semibold">
-            {{ $approval->approverJabatan?->nama ?? '-' }}
-        </div>
-        <div class="text-gray-500">
-            {{ $approval->approverUnit?->nama ?? 'Semua Unit' }}
-        </div>
-    @endif
-</td>
-
+                            <td class="p-3">
+                                <div class="font-semibold">
+                                    {{ $approval->approverJabatan?->nama ?? '-' }}
+                                </div>
+                                <div class="text-gray-500">
+                                    {{ $approval->approverUnit?->nama ?? 'Semua Unit' }}
+                                </div>
+                            </td>
 
                             <td class="p-3">
                                 <ul class="space-y-2">
