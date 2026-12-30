@@ -162,6 +162,50 @@ class DataCuti extends Component
         });
     }
 
+
+    private function applyConfiguredApprovalScope($userQuery, $approver): void
+    {
+        $kategoriApprover = array_values(array_unique(array_filter([
+            $approver->jabatan_id,
+            $approver->fungsi_id,
+        ])));
+
+        if (empty($kategoriApprover)) {
+            $userQuery->whereRaw('1 = 0');
+            return;
+        }
+
+        $userQuery->whereExists(function ($subquery) use ($kategoriApprover, $approver) {
+            $subquery->selectRaw('1')
+                ->from('detail_pengaturan_atasan_cutis as detail')
+                ->join(
+                    'pengaturan_atasan_cutis as pengaturan',
+                    'pengaturan.id',
+                    '=',
+                    'detail.pengaturan_atasan_cuti_id'
+                )
+                ->whereColumn('detail.pemohon_unit_id', 'users.unit_id')
+                ->where(function ($q) {
+                    $q->whereColumn(
+                        'detail.pemohon_jabatan_id',
+                        'users.jabatan_id'
+                    )->orWhereColumn(
+                        'detail.pemohon_jabatan_id',
+                        'users.fungsi_id'
+                    );
+                })
+                ->where('pengaturan.aktif', true)
+                ->whereIn('pengaturan.approver_jabatan_id', $kategoriApprover)
+                ->where(function ($q) use ($approver) {
+                    $q->where(
+                        'pengaturan.approver_unit_id',
+                        $approver->unit_id
+                    )->orWhereNull('pengaturan.approver_unit_id');
+                });
+        });
+    }
+
+
     private function canManageTargetCutiUser($user, $targetUser): bool
     {
         if ((int) $targetUser->atasan_cuti_id === (int) $user->id) {
@@ -212,7 +256,15 @@ class DataCuti extends Component
         }
 
         return $query->whereHas('user', function ($q) use ($user) {
-            $this->applyUnitAndHierarchyScope($q, $user);
+            $q->where(function ($scope) use ($user) {
+                // Pertahankan akses berdasarkan hierarki lama
+                $this->applyUnitAndHierarchyScope($scope, $user);
+
+                // Tambahkan akses berdasarkan konfigurasi approval
+                $scope->orWhere(function ($configuredScope) use ($user) {
+                    $this->applyConfiguredApprovalScope($configuredScope, $user);
+                });
+            });
         })->orderByDesc('id')->paginate(10);
     }
 

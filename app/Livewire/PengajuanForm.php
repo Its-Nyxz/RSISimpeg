@@ -214,6 +214,68 @@ public function perluFotoIzin(): bool
 
     private function findNextApproversWithSkip($targetUser)
     {
+
+        // Cari approver berdasarkan konfigurasi approval cuti
+        $kategoriPemohon = array_filter([
+            $targetUser->jabatan_id,
+            $targetUser->fungsi_id,
+        ]);
+
+        if (!empty($kategoriPemohon)) {
+            $aturan = \App\Models\DetailPengaturanAtasanCuti::with(
+                'pengaturanAtasan.approverJabatan'
+            )
+                ->whereIn('pemohon_jabatan_id', $kategoriPemohon)
+                ->where(function ($q) use ($targetUser) {
+                    $q->where('pemohon_unit_id', $targetUser->unit_id)
+                        ->orWhereNull('pemohon_unit_id');
+                })
+                ->whereHas('pengaturanAtasan', function ($q) {
+                    $q->where('aktif', true);
+                })
+                ->get();
+
+            // Prioritaskan aturan yang unit pemohonnya spesifik
+            $aturanSpesifik = $aturan->filter(function ($item) use ($targetUser) {
+                return $item->pemohon_unit_id == $targetUser->unit_id;
+            });
+
+            if ($aturanSpesifik->isNotEmpty()) {
+                $aturan = $aturanSpesifik;
+            } else {
+                $aturan = $aturan->whereNull('pemohon_unit_id');
+            }
+
+            if ($aturan->isNotEmpty()) {
+                $approvers = collect();
+
+                foreach ($aturan as $detail) {
+                    $pengaturan = $detail->pengaturanAtasan;
+                    $kategoriApprover = $pengaturan->approverJabatan;
+
+                    if (!$kategoriApprover) {
+                        continue;
+                    }
+
+                    $query = User::where(function ($q) use ($kategoriApprover) {
+                        $q->where('jabatan_id', $kategoriApprover->id)
+                            ->orWhere('fungsi_id', $kategoriApprover->id);
+                    });
+
+                    if ($pengaturan->approver_unit_id) {
+                        $query->where(
+                            'unit_id',
+                            $pengaturan->approver_unit_id
+                        );
+                    }
+
+                    $approvers = $approvers->merge($query->get());
+                }
+
+                return $approvers->unique('id')->values();
+            }
+        }
+
         $targetUserRole = $targetUser->roles->first()->name ?? 'Staf';
         $unitId = $targetUser->unit_id;
         $parentUnitId = optional($targetUser->unitkerja)->parent_id;
